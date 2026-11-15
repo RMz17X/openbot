@@ -58,6 +58,12 @@ import {
   webContents,
 } from "electron";
 import { writeJsonFileAtomically } from "./atomic-json-file";
+import {
+  resolveBoterdropGateway,
+  solveAwsWafToken,
+  solveCloudflareClearance,
+  solveTurnstile,
+} from "./boterdrop-client";
 import type { BrowserCardFillResult } from "./browser-card-fill";
 import {
   BrowserCdpEngine,
@@ -1388,6 +1394,163 @@ export class BrowserHost {
       yield* this.reload(tabId).pipe(Effect.ignore);
     }
     return count;
+  }).bind(this);
+
+  /**
+   * Solves an active Cloudflare Turnstile, clearance, or AWS WAF challenge on the tab using Boterdrop solver.
+   */
+  readonly solveChallenge = Effect.fn("BrowserHost.solveChallenge")(function* (
+    this: BrowserHost,
+    tabId: string,
+    solverUrl?: string,
+    timeoutSec = 45,
+  ): Effect.fn.Return<
+    {
+      status: "cleared" | "token_injected" | "unsolved";
+      vendor: string;
+      message: string;
+      elapsedSec?: number;
+      solverEndpoint: string;
+      snapshot?: BrowserSnapshot;
+    },
+    BrowserOperationError
+  > {
+    const tab = yield* this.#requireTab(tabId);
+    const url = currentTabUrl(tab);
+    if (!url?.startsWith("http")) {
+      return yield* browserFailure(new Error("Cannot solve challenge on empty or non-HTTP tab URL."));
+    }
+
+    const host = new URL(url).hostname;
+    const vendor = tab.lastChallenge?.vendor ?? "cloudflare";
+
+    // Attempt AWS WAF token solve
+    if (vendor === "aws-waf") {
+      const awsResult = yield* browserCall(() => solveAwsWafToken(url, timeoutSec, solverUrl));
+      if (awsResult.token) {
+        yield* this.setCookies(
+          tabId,
+          [{ name: "aws-waf-token", value: awsResult.token, domain: `.${host}`, path: "/" }],
+          true,
+        );
+        delete tab.lastChallenge;
+        delete tab.challengeAttempts;
+        const fresh = yield* this.snapshot(tabId).pipe(
+          Effect.match({ onSuccess: (s) => s, onFailure: () => undefined }),
+        );
+        return {
+          status: "cleared",
+          vendor: "aws-waf",
+          message: "AWS WAF challenge solved and cookie injected successfully.",
+          elapsedSec: awsResult.elapsed_time,
+          solverEndpoint: awsResult.solver_endpoint,
+          snapshot: fresh,
+        };
+      }
+    }
+
+    // Attempt Cloudflare clearance solve
+    const clearance = yield* browserCall(() => solveCloudflareClearance(url, timeoutSec, solverUrl)).pipe(
+      Effect.match({
+        onSuccess: (res) => res,
+        onFailure: (err) => {
+          logger.warn("Cloudflare clearance attempt did not succeed, attempting turnstile fallback", {
+            error: toLogValue(err),
+          });
+          return null;
+        },
+      }),
+    );
+
+    if (clearance?.cf_clearance) {
+      const cookiesToInject: BrowserCookieInput[] = [
+        {
+          name: "cf_clearance",
+          value: clearance.cf_clearance,
+          domain: `.${host}`,
+          path: "/",
+          secure: true,
+          httpOnly: true,
+          sameSite: "no_restriction",
+        },
+      ];
+      if (clearance.cookies && Array.isArray(clearance.cookies)) {
+        for (const c of clearance.cookies) {
+          if (c.name && c.value && c.name !== "cf_clearance") {
+            cookiesToInject.push({
+              name: c.name,
+              value: c.value,
+              domain: c.domain ?? `.${host}`,
+              path: c.path ?? "/",
+            });
+          }
+        }
+      }
+      yield* this.setCookies(tabId, cookiesToInject, true);
+      delete tab.lastChallenge;
+      delete tab.challengeAttempts;
+      const fresh = yield* this.snapshot(tabId).pipe(Effect.match({ onSuccess: (s) => s, onFailure: () => undefined }));
+      return {
+        status: "cleared",
+        vendor: "cloudflare",
+        message: "Cloudflare challenge clearance solved and injected successfully.",
+        elapsedSec: clearance.elapsed_time,
+        solverEndpoint: clearance.solver_endpoint,
+        snapshot: fresh,
+      };
+    }
+
+    // Fallback: Check if there's a Turnstile sitekey to solve token
+    const sitekeyScript = `(() => {
+      const el = document.querySelector("[data-sitekey]");
+      if (el) return el.getAttribute("data-sitekey");
+      const frames = [...document.querySelectorAll("iframe")];
+      for (const f of frames) {
+        const src = f.src || "";
+        const m = src.match(/[?&]sitekey=([^&]+)/);
+        if (m) return decodeURIComponent(m[1]);
+      }
+      return null;
+    })()`;
+    const sitekey = yield* browserCall(() => tab.contents.executeJavaScript(sitekeyScript, true)).pipe(
+      Effect.match({
+        onSuccess: (val) => (typeof val === "string" ? val : null),
+        onFailure: () => null,
+      }),
+    );
+
+    if (sitekey) {
+      const turnstileRes = yield* browserCall(() => solveTurnstile(url, sitekey, undefined, solverUrl));
+      if (turnstileRes.token) {
+        const injectScript = `((token) => {
+          const input = document.querySelector("input[name='cf-turnstile-response']");
+          if (input) {
+            input.value = token;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+            return true;
+          }
+          return false;
+        })(${JSON.stringify(turnstileRes.token)})`;
+        yield* browserCall(() => tab.contents.executeJavaScript(injectScript, true));
+        delete tab.lastChallenge;
+        delete tab.challengeAttempts;
+        return {
+          status: "token_injected",
+          vendor: "turnstile",
+          message: "Turnstile response token obtained from Boterdrop and injected into page form.",
+          elapsedSec: turnstileRes.elapsed_time,
+          solverEndpoint: turnstileRes.solver_endpoint,
+        };
+      }
+    }
+
+    return {
+      status: "unsolved",
+      vendor,
+      message: "Boterdrop solver did not resolve this challenge.",
+      solverEndpoint: resolveBoterdropGateway(solverUrl),
+    };
   }).bind(this);
 
   /**
@@ -2781,6 +2944,13 @@ export class BrowserHost {
           totalRequested: args.cookies.length,
           reloaded: args.reload ?? false,
         });
+      }),
+    solve_challenge: ({ args }, params) =>
+      Effect.gen({ self: this }, function* () {
+        const tabId = args.tabId;
+        yield* browserSync(() => this.#requireToolTab(params, tabId));
+        const result = yield* this.solveChallenge(tabId, args.solverUrl, args.timeoutSec);
+        return textResult(result);
       }),
     // Published in BROWSER_TOOL_DEFINITIONS like every other tool, but answered by the agent
     // service, which intercepts the namespace before the call reaches a host. Reaching here

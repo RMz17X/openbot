@@ -332,7 +332,17 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       clickOnce,
       afterTakeover,
     );
-    if (challenge) result.snapshot.challenge = challenge;
+    if (challenge) {
+      result.snapshot.challenge = challenge;
+      tab.lastChallenge = {
+        document: tab.documents,
+        vendor: challenge.vendor,
+        status: challenge.status,
+      };
+    } else {
+      delete tab.lastChallenge;
+      delete tab.challengeAttempts;
+    }
   }
   const recalled = siteMemories && !tab.secret ? recallSiteMemories(tab, result.snapshot.url, siteMemories) : null;
   if (recalled?.memories.length) result.snapshot.siteMemories = recalled.memories;
@@ -466,6 +476,34 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
             return yield* browserFailure(
               new Error("Browser inspection is protected during authentication. Use takeover."),
             );
+          if (tab.lastChallenge && tab.lastChallenge.document === tab.documents) {
+            const challenge = tab.lastChallenge;
+            if (challenge.status === "blocked") {
+              return yield* browserFailure(
+                new Error(
+                  `HardCircuitBreaker: The site security check (${challenge.vendor}) blocked this browser. Direct page interaction is refused. Report to the user, or use solve_challenge / set_cookies.`,
+                ),
+              );
+            }
+            if (challenge.status === "needs-user") {
+              return yield* browserFailure(
+                new Error(
+                  `HardCircuitBreaker: An active security check (${challenge.vendor}) requires clearance. Direct page interaction is refused to prevent infinite loops. Use solve_challenge, set_cookies, or request_takeover.`,
+                ),
+              );
+            }
+            if (challenge.status === "click-once") {
+              const attempts = tab.challengeAttempts?.document === tab.documents ? tab.challengeAttempts.attempts : 0;
+              if (attempts >= 1) {
+                return yield* browserFailure(
+                  new Error(
+                    `HardCircuitBreaker: A click was already attempted for security check (${challenge.vendor}) on this document and it did not pass. Further clicks are blocked. Use solve_challenge or request_takeover.`,
+                  ),
+                );
+              }
+              tab.challengeAttempts = { document: tab.documents, attempts: attempts + 1 };
+            }
+          }
           const openDialog = tab.engine.dialog;
           // The dialog opened after the tool checked the tab. The input would wait for its answer.
           if (dialogTurn && openDialog)

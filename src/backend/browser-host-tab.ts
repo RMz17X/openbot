@@ -89,6 +89,14 @@ export interface BrowserHostTab {
    * the check to pass; later reads of that document offer no click.
    */
   challengeClick?: { document: number; waited: boolean };
+  /** Hard circuit breaker: tracks consecutive challenge interaction attempts per document to prevent infinite loops. */
+  challengeAttempts?: { document: number; attempts: number };
+  /** The last detected challenge status on this tab */
+  lastChallenge?: {
+    document: number;
+    vendor: string;
+    status: "blocked" | "needs-user" | "checking" | "click-once" | "cleared";
+  };
   /** The origin of the page whose last read found a bot check. */
   checkOrigin?: string;
   /**

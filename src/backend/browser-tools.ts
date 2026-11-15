@@ -606,6 +606,22 @@ export const BROWSER_TOOL_DEFINITIONS = [
       reload: z.boolean().optional().describe("Whether to reload the tab after injecting cookies. Defaults to false."),
     },
   }),
+  browserTool({
+    name: "solve_challenge",
+    description:
+      "Solve an active Cloudflare Turnstile, clearance interstitial, or AWS WAF security check via Boterdrop solver. Injects clearance cookies or token automatically and refreshes the tab.",
+    shape: {
+      tabId,
+      solverUrl: z
+        .string()
+        .max(INPUT_LIMITS.browserUrl)
+        .optional()
+        .describe(
+          "Optional custom Boterdrop solver endpoint IP/URL (e.g. 'http://100.118.16.10:20011' or 'http://127.0.0.1:20011'). Overrides BOTERDROP_URL.",
+        ),
+      timeoutSec: z.number().int().min(10).max(120).optional().describe("Solver timeout in seconds. Defaults to 45."),
+    },
+  }),
 ] as const;
 
 export const BROWSER_DYNAMIC_TOOLS = [
