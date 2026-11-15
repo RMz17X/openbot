@@ -64,12 +64,11 @@ export interface BoterdropPoolStatusResult {
  * Verified active Boterdrop solver nodes across our network infrastructure.
  */
 export const DEFAULT_BOTERDROP_NODES = [
+  "http://100.125.249.105:20011", // agent-server (primary container boterdrop-solver)
+  "http://100.125.249.105:2011", // agent-server (secondary container boterdrop-solver-os)
   "http://100.118.16.10:20011", // raspi
-  "http://100.125.249.105:20011", // agent-server (primary container)
-  "http://100.125.249.105:2011", // agent-server (os container)
   "http://100.81.73.83:20011", // hijilaptop
   "http://100.115.142.127:20011", // agent-x
-  "http://127.0.0.1:20011", // localhost forward
 ] as const;
 
 /**
