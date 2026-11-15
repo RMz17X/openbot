@@ -46,39 +46,113 @@ export interface BoterdropAwsResult {
   readonly solver_endpoint: string;
 }
 
-export interface BoterdropStatusResult {
-  readonly status: "ok" | "degraded" | "error";
-  readonly active_endpoint: string;
+export interface BoterdropNodeStatus {
+  readonly url: string;
+  readonly status: "online" | "degraded" | "offline";
+  readonly latencyMs?: number;
   readonly message?: string;
 }
 
-/**
- * Resolves the Boterdrop solver endpoint URL.
- * Priority:
- * 1. Explicit override passed by user/agent (solverUrl)
- * 2. Process env BOTERDROP_GATEWAY_URL
- * 3. Process env BOTERDROP_URL
- * 4. Process env BOTERDROP_HOST (e.g. "http://${BOTERDROP_HOST}:20011")
- * 5. Default fallback to known solver nodes: http://100.118.16.10:20011, http://127.0.0.1:20011
- */
-export function resolveBoterdropGateway(overrideUrl?: string): string {
-  if (overrideUrl?.trim()) {
-    return overrideUrl.trim().replace(/\/+$/, "");
-  }
+export interface BoterdropPoolStatusResult {
+  readonly active_endpoint: string;
+  readonly total_nodes: number;
+  readonly online_nodes: number;
+  readonly nodes: readonly BoterdropNodeStatus[];
+}
 
-  const envGateway = process.env.BOTERDROP_GATEWAY_URL?.trim() || process.env.BOTERDROP_URL?.trim();
-  if (envGateway) {
-    return envGateway.replace(/\/+$/, "");
-  }
+/**
+ * Verified active Boterdrop solver nodes across our network infrastructure.
+ */
+export const DEFAULT_BOTERDROP_NODES = [
+  "http://100.118.16.10:20011", // raspi
+  "http://100.125.249.105:20011", // agent-server (primary container)
+  "http://100.125.249.105:2011", // agent-server (os container)
+  "http://100.81.73.83:20011", // hijilaptop
+  "http://100.115.142.127:20011", // agent-x
+  "http://127.0.0.1:20011", // localhost forward
+] as const;
+
+/**
+ * Returns candidate Boterdrop solver URLs in priority order.
+ * Accepts single URL or comma-separated list.
+ */
+export function getBoterdropCandidateNodes(overrideUrl?: string): string[] {
+  const candidates: string[] = [];
+
+  const add = (raw: string | undefined) => {
+    if (!raw?.trim()) return;
+    for (const part of raw.split(",")) {
+      const clean = part.trim().replace(/\/+$/, "");
+      if (clean && !candidates.includes(clean)) {
+        candidates.push(clean);
+      }
+    }
+  };
+
+  add(overrideUrl);
+  add(process.env.BOTERDROP_NODES);
+  add(process.env.BOTERDROP_URLS);
+  add(process.env.BOTERDROP_GATEWAY_URL);
+  add(process.env.BOTERDROP_URL);
 
   const envHost = process.env.BOTERDROP_HOST?.trim();
   if (envHost) {
     const formatted = envHost.startsWith("http://") || envHost.startsWith("https://") ? envHost : `http://${envHost}`;
-    return formatted.includes(":") ? formatted.replace(/\/+$/, "") : `${formatted.replace(/\/+$/, "")}:20011`;
+    add(formatted.includes(":") ? formatted : `${formatted}:20011`);
   }
 
-  // Known active default solver node
-  return "http://100.118.16.10:20011";
+  // Fallback to verified infrastructure nodes
+  for (const defaultNode of DEFAULT_BOTERDROP_NODES) {
+    if (!candidates.includes(defaultNode)) {
+      candidates.push(defaultNode);
+    }
+  }
+
+  return candidates;
+}
+
+/**
+ * Resolves the primary gateway from candidates, falling back to the first available node.
+ */
+export function resolveBoterdropGateway(overrideUrl?: string): string {
+  const nodes = getBoterdropCandidateNodes(overrideUrl);
+  return nodes[0] ?? DEFAULT_BOTERDROP_NODES[0];
+}
+
+/**
+ * Probes candidate nodes concurrently and selects the fastest healthy node.
+ */
+export async function getHealthyBoterdropGateway(overrideUrl?: string): Promise<string> {
+  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  if (candidates.length <= 1) {
+    return candidates[0] ?? DEFAULT_BOTERDROP_NODES[0];
+  }
+
+  // Quick parallel ping with short timeout
+  const probePromises = candidates.map(async (url) => {
+    const start = Date.now();
+    try {
+      const pingUrl = new URL("/openapi.json", url);
+      const res = await fetch(pingUrl.toString(), {
+        method: "GET",
+        signal: AbortSignal.timeout(1_500),
+      });
+      if (res.ok) {
+        return { url, latency: Date.now() - start, ok: true };
+      }
+      return { url, latency: Date.now() - start, ok: false };
+    } catch {
+      return { url, latency: 9999, ok: false };
+    }
+  });
+
+  const results = await Promise.all(probePromises);
+  const healthy = results.filter((r) => r.ok).sort((a, b) => a.latency - b.latency);
+  if (healthy.length > 0 && healthy[0]) {
+    return healthy[0].url;
+  }
+
+  return candidates[0] ?? DEFAULT_BOTERDROP_NODES[0];
 }
 
 async function pollTaskResult(
@@ -111,83 +185,107 @@ async function pollTaskResult(
   throw new Error(`Boterdrop task ${taskId} did not complete within ${timeoutSec} seconds.`);
 }
 
-/** Check solver pool health status. */
-export async function getBoterdropStatus(overrideUrl?: string): Promise<BoterdropStatusResult> {
-  const gateway = resolveBoterdropGateway(overrideUrl);
-  try {
-    const url = new URL("/openapi.json", gateway);
-    const res = await fetch(url.toString(), {
-      method: "GET",
-      signal: AbortSignal.timeout(3_000),
-    });
-    if (res.ok) {
-      return { status: "ok", active_endpoint: gateway };
-    }
-    return { status: "degraded", active_endpoint: gateway, message: `HTTP ${res.status}` };
-  } catch (error) {
-    return {
-      status: "error",
-      active_endpoint: gateway,
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
+/** Check solver pool health status across all nodes. */
+export async function getBoterdropPoolStatus(overrideUrl?: string): Promise<BoterdropPoolStatusResult> {
+  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  const nodeStatuses: BoterdropNodeStatus[] = await Promise.all(
+    candidates.map(async (url) => {
+      const start = Date.now();
+      try {
+        const pingUrl = new URL("/openapi.json", url);
+        const res = await fetch(pingUrl.toString(), {
+          method: "GET",
+          signal: AbortSignal.timeout(2_000),
+        });
+        const latencyMs = Date.now() - start;
+        if (res.ok) {
+          return { url, status: "online" as const, latencyMs };
+        }
+        return { url, status: "degraded" as const, latencyMs, message: `HTTP ${res.status}` };
+      } catch (error) {
+        return {
+          url,
+          status: "offline" as const,
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }),
+  );
+
+  const onlineNodes = nodeStatuses.filter((n) => n.status === "online");
+  const fastest = [...onlineNodes].sort((a, b) => (a.latencyMs ?? 0) - (b.latencyMs ?? 0));
+  const active_endpoint = fastest[0]?.url ?? candidates[0] ?? DEFAULT_BOTERDROP_NODES[0];
+
+  return {
+    active_endpoint,
+    total_nodes: nodeStatuses.length,
+    online_nodes: onlineNodes.length,
+    nodes: nodeStatuses,
+  };
 }
 
 /**
- * Solve Cloudflare Under-Attack / Challenge clearance page to obtain cf_clearance cookie.
+ * Solve Cloudflare Under-Attack / Challenge clearance page with automatic multi-node failover.
  */
 export async function solveCloudflareClearance(
   targetUrl: string,
   timeoutSec = 45,
   overrideUrl?: string,
 ): Promise<BoterdropClearanceResult> {
-  const gateway = resolveBoterdropGateway(overrideUrl);
-  logger.info("Requesting Cloudflare clearance from Boterdrop solver", { gateway, targetUrl, timeoutSec });
+  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  let lastError: Error | null = null;
 
-  const submitUrl = new URL("/clearance", gateway);
-  submitUrl.searchParams.set("url", targetUrl);
-  submitUrl.searchParams.set("timeout", String(timeoutSec));
+  for (const gateway of candidates) {
+    try {
+      logger.info("Attempting Cloudflare clearance from solver node", { gateway, targetUrl, timeoutSec });
+      const submitUrl = new URL("/clearance", gateway);
+      submitUrl.searchParams.set("url", targetUrl);
+      submitUrl.searchParams.set("timeout", String(timeoutSec));
 
-  const submitRes = await fetch(submitUrl.toString(), {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15_000),
-  });
+      const submitRes = await fetch(submitUrl.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(10_000),
+      });
 
-  if (submitRes.status !== 202) {
-    const body = await submitRes.text();
-    throw new Error(`Boterdrop clearance submit failed with HTTP ${submitRes.status}: ${body.slice(0, 200)}`);
+      if (submitRes.status !== 202) {
+        continue;
+      }
+
+      const submitRaw = await submitRes.json();
+      const submitData = submitResponseSchema.safeParse(submitRaw);
+      const taskId = submitData.success ? submitData.data.task_id : undefined;
+      if (!taskId) {
+        continue;
+      }
+
+      const pollRes = await pollTaskResult(gateway, taskId, timeoutSec + 15);
+      if (pollRes.status !== "success") {
+        continue;
+      }
+
+      const clearanceData = clearanceValueSchema.safeParse(pollRes.value);
+      const cf_clearance = clearanceData.success ? (clearanceData.data.cf_clearance ?? "") : "";
+      if (cf_clearance) {
+        return {
+          cf_clearance,
+          user_agent: clearanceData.success ? clearanceData.data.user_agent : undefined,
+          cookies: clearanceData.success ? clearanceData.data.cookies : undefined,
+          elapsed_time: pollRes.elapsed_time,
+          solver_endpoint: gateway,
+        };
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      logger.warn("Solver node attempt failed, trying next candidate", { gateway, error: String(err) });
+    }
   }
 
-  const submitRaw = await submitRes.json();
-  const submitData = submitResponseSchema.safeParse(submitRaw);
-  const taskId = submitData.success ? submitData.data.task_id : undefined;
-  if (!taskId) {
-    throw new Error("Boterdrop clearance response did not include task_id.");
-  }
-
-  const pollRes = await pollTaskResult(gateway, taskId, timeoutSec + 15);
-  if (pollRes.status !== "success") {
-    throw new Error(`Boterdrop clearance failed: ${String(pollRes.value ?? "unknown error")}`);
-  }
-
-  const clearanceData = clearanceValueSchema.safeParse(pollRes.value);
-  const cf_clearance = clearanceData.success ? (clearanceData.data.cf_clearance ?? "") : "";
-  if (!cf_clearance) {
-    throw new Error("Boterdrop clearance succeeded but cf_clearance cookie was empty.");
-  }
-
-  return {
-    cf_clearance,
-    user_agent: clearanceData.success ? clearanceData.data.user_agent : undefined,
-    cookies: clearanceData.success ? clearanceData.data.cookies : undefined,
-    elapsed_time: pollRes.elapsed_time,
-    solver_endpoint: gateway,
-  };
+  throw new Error(`All Boterdrop solver nodes failed for clearance. Last error: ${lastError?.message ?? "unknown"}`);
 }
 
 /**
- * Solve a Cloudflare Turnstile challenge and return the response token.
+ * Solve a Cloudflare Turnstile challenge with automatic multi-node failover.
  */
 export async function solveTurnstile(
   targetUrl: string,
@@ -195,93 +293,109 @@ export async function solveTurnstile(
   action?: string,
   overrideUrl?: string,
 ): Promise<BoterdropTurnstileResult> {
-  const gateway = resolveBoterdropGateway(overrideUrl);
-  logger.info("Requesting Turnstile token from Boterdrop solver", { gateway, targetUrl, sitekey });
+  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  let lastError: Error | null = null;
 
-  const submitUrl = new URL("/turnstile", gateway);
-  submitUrl.searchParams.set("url", targetUrl);
-  submitUrl.searchParams.set("sitekey", sitekey);
-  if (action) {
-    submitUrl.searchParams.set("action", action);
+  for (const gateway of candidates) {
+    try {
+      logger.info("Attempting Turnstile token from solver node", { gateway, targetUrl, sitekey });
+      const submitUrl = new URL("/turnstile", gateway);
+      submitUrl.searchParams.set("url", targetUrl);
+      submitUrl.searchParams.set("sitekey", sitekey);
+      if (action) {
+        submitUrl.searchParams.set("action", action);
+      }
+
+      const submitRes = await fetch(submitUrl.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (submitRes.status !== 202) {
+        continue;
+      }
+
+      const submitRaw = await submitRes.json();
+      const submitData = submitResponseSchema.safeParse(submitRaw);
+      const taskId = submitData.success ? submitData.data.task_id : undefined;
+      if (!taskId) {
+        continue;
+      }
+
+      const pollRes = await pollTaskResult(gateway, taskId, 90);
+      if (pollRes.status !== "success") {
+        continue;
+      }
+
+      const token = typeof pollRes.value === "string" ? pollRes.value : "";
+      if (token) {
+        return {
+          token,
+          elapsed_time: pollRes.elapsed_time,
+          solver_endpoint: gateway,
+        };
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      logger.warn("Turnstile solve attempt failed on node, trying next candidate", { gateway, error: String(err) });
+    }
   }
 
-  const submitRes = await fetch(submitUrl.toString(), {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15_000),
-  });
-
-  if (submitRes.status !== 202) {
-    const body = await submitRes.text();
-    throw new Error(`Boterdrop turnstile submit failed with HTTP ${submitRes.status}: ${body.slice(0, 200)}`);
-  }
-
-  const submitRaw = await submitRes.json();
-  const submitData = submitResponseSchema.safeParse(submitRaw);
-  const taskId = submitData.success ? submitData.data.task_id : undefined;
-  if (!taskId) {
-    throw new Error("Boterdrop turnstile response did not include task_id.");
-  }
-
-  const pollRes = await pollTaskResult(gateway, taskId, 90);
-  if (pollRes.status !== "success") {
-    throw new Error(`Boterdrop turnstile failed: ${String(pollRes.value ?? "unknown error")}`);
-  }
-
-  const token = typeof pollRes.value === "string" ? pollRes.value : "";
-  if (!token) {
-    throw new Error("Boterdrop turnstile returned empty token.");
-  }
-
-  return {
-    token,
-    elapsed_time: pollRes.elapsed_time,
-    solver_endpoint: gateway,
-  };
+  throw new Error(`All Boterdrop solver nodes failed for Turnstile. Last error: ${lastError?.message ?? "unknown"}`);
 }
 
 /**
- * Solve AWS WAF challenge page and obtain aws-waf-token cookie.
+ * Solve AWS WAF challenge page with automatic multi-node failover.
  */
 export async function solveAwsWafToken(
   targetUrl: string,
   timeoutSec = 45,
   overrideUrl?: string,
 ): Promise<BoterdropAwsResult> {
-  const gateway = resolveBoterdropGateway(overrideUrl);
-  logger.info("Requesting AWS WAF token from Boterdrop solver", { gateway, targetUrl, timeoutSec });
+  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  let lastError: Error | null = null;
 
-  const submitUrl = new URL("/aws-token", gateway);
-  submitUrl.searchParams.set("url", targetUrl);
-  submitUrl.searchParams.set("timeout", String(timeoutSec));
+  for (const gateway of candidates) {
+    try {
+      logger.info("Attempting AWS WAF token from solver node", { gateway, targetUrl, timeoutSec });
+      const submitUrl = new URL("/aws-token", gateway);
+      submitUrl.searchParams.set("url", targetUrl);
+      submitUrl.searchParams.set("timeout", String(timeoutSec));
 
-  const submitRes = await fetch(submitUrl.toString(), {
-    method: "GET",
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(15_000),
-  });
+      const submitRes = await fetch(submitUrl.toString(), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(10_000),
+      });
 
-  if (submitRes.status !== 202) {
-    const body = await submitRes.text();
-    throw new Error(`Boterdrop AWS token submit failed with HTTP ${submitRes.status}: ${body.slice(0, 200)}`);
+      if (submitRes.status !== 202) {
+        continue;
+      }
+
+      const submitRaw = await submitRes.json();
+      const submitData = submitResponseSchema.safeParse(submitRaw);
+      const taskId = submitData.success ? submitData.data.task_id : undefined;
+      if (!taskId) {
+        continue;
+      }
+
+      const pollRes = await pollTaskResult(gateway, taskId, timeoutSec + 15);
+      if (pollRes.status !== "success") {
+        continue;
+      }
+
+      const token = typeof pollRes.value === "string" ? pollRes.value : "";
+      return {
+        token,
+        elapsed_time: pollRes.elapsed_time,
+        solver_endpoint: gateway,
+      };
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      logger.warn("AWS token solve attempt failed on node, trying next candidate", { gateway, error: String(err) });
+    }
   }
 
-  const submitRaw = await submitRes.json();
-  const submitData = submitResponseSchema.safeParse(submitRaw);
-  const taskId = submitData.success ? submitData.data.task_id : undefined;
-  if (!taskId) {
-    throw new Error("Boterdrop AWS token response did not include task_id.");
-  }
-
-  const pollRes = await pollTaskResult(gateway, taskId, timeoutSec + 15);
-  if (pollRes.status !== "success") {
-    throw new Error(`Boterdrop AWS token failed: ${String(pollRes.value ?? "unknown error")}`);
-  }
-
-  const token = typeof pollRes.value === "string" ? pollRes.value : "";
-  return {
-    token,
-    elapsed_time: pollRes.elapsed_time,
-    solver_endpoint: gateway,
-  };
+  throw new Error(`All Boterdrop solver nodes failed for AWS WAF. Last error: ${lastError?.message ?? "unknown"}`);
 }

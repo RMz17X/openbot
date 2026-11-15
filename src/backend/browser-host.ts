@@ -59,6 +59,7 @@ import {
 } from "electron";
 import { writeJsonFileAtomically } from "./atomic-json-file";
 import {
+  getBoterdropPoolStatus,
   resolveBoterdropGateway,
   solveAwsWafToken,
   solveCloudflareClearance,
@@ -2951,6 +2952,11 @@ export class BrowserHost {
         yield* browserSync(() => this.#requireToolTab(params, tabId));
         const result = yield* this.solveChallenge(tabId, args.solverUrl, args.timeoutSec);
         return textResult(result);
+      }),
+    get_solver_pool_status: ({ args }) =>
+      Effect.gen({ self: this }, function* () {
+        const pool = yield* browserCall(() => getBoterdropPoolStatus(args.solverUrl));
+        return textResult(pool);
       }),
     // Published in BROWSER_TOOL_DEFINITIONS like every other tool, but answered by the agent
     // service, which intercepts the namespace before the call reaches a host. Reaching here

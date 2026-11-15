@@ -614,12 +614,24 @@ export const BROWSER_TOOL_DEFINITIONS = [
       tabId,
       solverUrl: z
         .string()
-        .max(INPUT_LIMITS.browserUrl)
+        .max(INPUT_LIMITS.browserUrl * 4)
         .optional()
         .describe(
-          "Optional custom Boterdrop solver endpoint IP/URL (e.g. 'http://100.118.16.10:20011' or 'http://127.0.0.1:20011'). Overrides BOTERDROP_URL.",
+          "Optional custom Boterdrop solver endpoint IP/URL or comma-separated list of URLs (e.g. 'http://100.118.16.10:20011,http://100.125.249.105:20011'). Overrides default pool.",
         ),
       timeoutSec: z.number().int().min(10).max(120).optional().describe("Solver timeout in seconds. Defaults to 45."),
+    },
+  }),
+  browserTool({
+    name: "get_solver_pool_status",
+    description:
+      "Check the health, latency, and online state of all configured Boterdrop CAPTCHA/Turnstile solver nodes.",
+    shape: {
+      solverUrl: z
+        .string()
+        .max(INPUT_LIMITS.browserUrl * 4)
+        .optional()
+        .describe("Optional custom solver URL or comma-separated list of URLs to test."),
     },
   }),
 ] as const;
