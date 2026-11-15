@@ -25,7 +25,7 @@ export const messages = defineMessages("webClient", {
   "webClient.directLogin.usernameRequired": "Enter your username.",
   "webClient.directLogin.passwordRequired": "Enter your password.",
   "webClient.directLogin.failed": "Sign-in failed.",
-  "webClient.directLogin.note": "The session ends with this browser tab.",
+  "webClient.directLogin.note": "The session stays active until you sign out.",
   "webClient.directLogin.rateLimited": "Too many sign-in attempts. Wait a few minutes and try again.",
   "webClient.directLogin.wrongPassword": "Wrong username or password.",
   "webClient.pane.navigation": "Workspace navigation",

@@ -15,8 +15,8 @@ import { directHostBaseUrl } from "./web-direct-host";
  * The session of the direct mode.
  *
  * The direct mode signs in against a local Team API instead of the cloud account service, so the
- * session is a bearer token that the Team API issued. The token lives in the tab's
- * `sessionStorage` under `openbot.direct.session` and ends with the tab. The password that
+ * session is a bearer token that the Team API issued. The token lives in the browser's
+ * `localStorage` under `openbot.direct.session` and persists across tabs and restarts. The password that
  * obtains it never leaves the browser and is never part of the built bundle.
  */
 

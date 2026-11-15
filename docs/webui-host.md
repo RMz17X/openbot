@@ -63,8 +63,8 @@ cat /home/ricki/.hermes/secrets/openbot-webui-password
 ```
 
 The browser sends the password to `POST /v1/auth/login` and keeps only the returned session
-token, in the tab's `sessionStorage` under `openbot.direct.session`. Nothing is written to disk
-by the browser.
+token, in the browser's `localStorage` under `openbot.direct.session`. It stays active across tabs
+and browser restarts until you sign out.
 
 ### The team members
 

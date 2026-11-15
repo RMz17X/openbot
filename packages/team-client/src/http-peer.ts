@@ -64,6 +64,10 @@ let storedSessionToken: string | null = null;
 export function setHttpPeerSessionToken(token: string | null): void {
   storedSessionToken = token;
   try {
+    if (typeof localStorage !== "undefined") {
+      if (token) localStorage.setItem("openbot.direct.session", token);
+      else localStorage.removeItem("openbot.direct.session");
+    }
     if (typeof sessionStorage !== "undefined") {
       if (token) sessionStorage.setItem("openbot.direct.session", token);
       else sessionStorage.removeItem("openbot.direct.session");
@@ -76,10 +80,22 @@ export function setHttpPeerSessionToken(token: string | null): void {
 export function getHttpPeerSessionToken(): string | null {
   if (storedSessionToken) return storedSessionToken;
   try {
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem("openbot.direct.session");
+      if (saved) {
+        storedSessionToken = saved;
+        return saved;
+      }
+    }
     if (typeof sessionStorage !== "undefined") {
       const saved = sessionStorage.getItem("openbot.direct.session");
       if (saved) {
         storedSessionToken = saved;
+        try {
+          if (typeof localStorage !== "undefined") localStorage.setItem("openbot.direct.session", saved);
+        } catch {
+          // Storage unavailable
+        }
         return saved;
       }
     }

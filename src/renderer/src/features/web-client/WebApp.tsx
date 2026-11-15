@@ -57,7 +57,7 @@ export { loadSavedLanguage } from "./web-language-preference";
  *
  * The build decides it, the same way `web-runtime.ts` decides which peer to use. With it on, the
  * sign-in is a username and a password against the Team API, and the session is the token that
- * the Team API issued, kept in the tab's `sessionStorage`. No credential is part of the bundle.
+ * the Team API issued, kept in the browser's `localStorage`. No credential is part of the bundle.
  */
 const useDirect = import.meta.env.VITE_OPENBOT_DIRECT_HOST === "1";
 
@@ -428,7 +428,7 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
    * Signs in against the Team API in the direct mode.
    *
    * The password is posted to the Team API and forgotten; the session token the Team API issued
-   * stays in this tab. The account then opens the workspace, exactly as a cloud sign-in does.
+   * stays in this browser. The account then opens the workspace, exactly as a cloud sign-in does.
    */
   async function directSignIn(username: string, password: string): Promise<void> {
     const generation = sessionGeneration;
