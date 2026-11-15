@@ -171,6 +171,7 @@ import {
   BROWSER_SCRIPT_DEFAULT_TIMEOUT_MS,
   BROWSER_SCRIPT_EVALUATE_MAX_BYTES,
   BROWSER_SCRIPT_MAX_STEPS,
+  type BrowserCookieInput,
   type BrowserStep,
   type BrowserToolArguments,
   type BrowserToolCall,
@@ -582,6 +583,19 @@ export interface BrowserMainPage {
   tabId: string;
   bounds: Rectangle;
   zoomFactor: number;
+}
+
+function toBrowserSameSite(sameSite: string): BrowserCookieInput["sameSite"] {
+  switch (sameSite) {
+    case "strict":
+      return "strict";
+    case "lax":
+      return "lax";
+    case "no_restriction":
+      return "no_restriction";
+    default:
+      return "unspecified";
+  }
 }
 
 export class BrowserHost {
@@ -1310,6 +1324,69 @@ export class BrowserHost {
     yield* browserCall(() => target.cookies.flushStore());
     // The cookies are set. A page that does not load again shows its own error in the tab.
     yield* this.reload(tabId).pipe(Effect.ignore);
+    return count;
+  }).bind(this);
+
+  /**
+   * Reads cookies from the tab session partition, optionally filtered by URL.
+   */
+  readonly getCookies = Effect.fn("BrowserHost.getCookies")(function* (
+    this: BrowserHost,
+    tabId: string,
+    url?: string,
+  ): Effect.fn.Return<BrowserCookieInput[], BrowserOperationError> {
+    const tab = yield* this.#requireTab(tabId);
+    const target = this.#tabSession(tab);
+    const filter = url ? { url } : {};
+    const cookies = yield* browserCall(() => target.cookies.get(filter));
+    return cookies.map((c) => ({
+      name: c.name,
+      value: c.value,
+      domain: c.domain,
+      path: c.path,
+      secure: c.secure,
+      httpOnly: c.httpOnly,
+      sameSite: toBrowserSameSite(c.sameSite),
+      ...(c.expirationDate !== undefined ? { expirationDate: c.expirationDate } : {}),
+    }));
+  }).bind(this);
+
+  /**
+   * Injects arbitrary cookies directly into the tab session partition and flushes the cookie store.
+   */
+  readonly setCookies = Effect.fn("BrowserHost.setCookies")(function* (
+    this: BrowserHost,
+    tabId: string,
+    cookies: readonly BrowserCookieInput[],
+    reload = false,
+  ): Effect.fn.Return<number, BrowserOperationError> {
+    const tab = yield* this.#requireTab(tabId);
+    const target = this.#tabSession(tab);
+    let count = 0;
+    for (const cookie of cookies) {
+      const cookieDomain = cookie.domain?.trim() ?? "";
+      const cookieUrl =
+        cookie.url ??
+        `${cookie.secure !== false ? "https" : "http"}://${cookieDomain.replace(/^\./u, "") || new URL(currentTabUrl(tab)).hostname}${cookie.path ?? "/"}`;
+      const success = yield* browserCall(() =>
+        target.cookies.set({
+          url: cookieUrl,
+          name: cookie.name,
+          value: cookie.value,
+          ...(cookieDomain ? { domain: cookieDomain } : {}),
+          path: cookie.path ?? "/",
+          secure: cookie.secure ?? true,
+          httpOnly: cookie.httpOnly ?? false,
+          sameSite: cookie.sameSite ?? "no_restriction",
+          ...(cookie.expirationDate !== undefined ? { expirationDate: cookie.expirationDate } : {}),
+        }),
+      ).pipe(Effect.match({ onSuccess: () => 1, onFailure: () => 0 }));
+      count += success;
+    }
+    yield* browserCall(() => target.cookies.flushStore());
+    if (reload) {
+      yield* this.reload(tabId).pipe(Effect.ignore);
+    }
     return count;
   }).bind(this);
 
@@ -2678,6 +2755,32 @@ export class BrowserHost {
         }
         yield* this.close(tabId);
         return textResult({ closed: true });
+      }),
+    get_cookies: ({ args }, params) =>
+      Effect.gen({ self: this }, function* () {
+        const tabId = args.tabId;
+        yield* browserSync(() => this.#requireToolTab(params, tabId));
+        const tab = yield* this.#requireTab(tabId);
+        const cookies = yield* this.getCookies(tabId, args.url);
+        return textResult({
+          tabId,
+          url: args.url ?? currentTabUrl(tab),
+          count: cookies.length,
+          cookies,
+        });
+      }),
+    set_cookies: ({ args }, params) =>
+      Effect.gen({ self: this }, function* () {
+        const tabId = args.tabId;
+        yield* browserSync(() => this.#requireToolTab(params, tabId));
+        const count = yield* this.setCookies(tabId, args.cookies, args.reload);
+        return textResult({
+          status: "ok",
+          tabId,
+          cookiesSet: count,
+          totalRequested: args.cookies.length,
+          reloaded: args.reload ?? false,
+        });
       }),
     // Published in BROWSER_TOOL_DEFINITIONS like every other tool, but answered by the agent
     // service, which intercepts the namespace before the call reaches a host. Reaching here

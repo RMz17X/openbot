@@ -17,6 +17,19 @@ import {
 } from "./browser-fill-fields";
 import { repairBrowserStep, repairBrowserToolInput } from "./browser-tool-input";
 
+export const browserCookieInputSchema = z.object({
+  name: z.string().min(1).describe("Cookie name."),
+  value: z.string().describe("Cookie value."),
+  domain: z.string().optional().describe("Cookie domain (e.g. '.example.com' or 'example.com')."),
+  url: z.string().optional().describe("URL associated with the cookie. If omitted, derived from domain."),
+  path: z.string().optional().describe("Cookie path (e.g. '/'). Defaults to '/'."),
+  secure: z.boolean().optional().describe("Whether the cookie is secure/HTTPS. Defaults to true."),
+  httpOnly: z.boolean().optional().describe("Whether the cookie is HttpOnly. Defaults to false."),
+  sameSite: z.enum(["unspecified", "no_restriction", "lax", "strict"]).optional().describe("SameSite policy."),
+  expirationDate: z.number().optional().describe("Expiration timestamp in seconds since Unix epoch."),
+});
+export type BrowserCookieInput = z.infer<typeof browserCookieInputSchema>;
+
 export const OPENBOT_BROWSER_NAMESPACE = "openbot_browser";
 
 const identifier = z.string().min(1).max(INPUT_LIMITS.identifier);
@@ -575,6 +588,23 @@ export const BROWSER_TOOL_DEFINITIONS = [
     name: "close_tab",
     description: "Close a browser tab.",
     shape: { tabId },
+  }),
+  browserTool({
+    name: "get_cookies",
+    description: "Get cookies of the tab or current domain from the session store.",
+    shape: {
+      tabId,
+      url: z.string().max(INPUT_LIMITS.browserUrl).optional().describe("Optional URL to filter cookies by."),
+    },
+  }),
+  browserTool({
+    name: "set_cookies",
+    description: "Inject cookies into the tab session partition to restore or share authenticated sessions.",
+    shape: {
+      tabId,
+      cookies: z.array(browserCookieInputSchema).describe("List of cookie objects to inject into the tab session."),
+      reload: z.boolean().optional().describe("Whether to reload the tab after injecting cookies. Defaults to false."),
+    },
   }),
 ] as const;
 

@@ -151,6 +151,7 @@ import { whatsAppDriver } from "../backend/messaging/whatsapp/whatsapp-driver";
 import { WhatsAppRuntime } from "../backend/messaging/whatsapp/whatsapp-runtime";
 import { OpenBotDatabase } from "../backend/openbot-database";
 import { passwordVaultRouter } from "../backend/password-vault-router";
+import { PrivaultPasswordVault } from "../backend/privault-password-vault";
 import { sweepProviderTemp } from "../backend/provider-temp";
 import { SidebarLayoutStore } from "../backend/sidebar-layout-store";
 import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usage";
@@ -2311,6 +2312,7 @@ export async function createApplicationServices({
       { prefix: "", vault: onePasswordConnector },
       { prefix: "bitwarden:", vault: bitwardenConnector },
       ...passwordManagers.routes(),
+      { prefix: "privault:", vault: new PrivaultPasswordVault() },
       { prefix: "openbot:", vault: vault.logins },
     ]),
     vaultItems: vault.items,

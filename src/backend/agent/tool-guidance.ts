@@ -50,6 +50,7 @@ function browserGuidance(tool: string, options: ToolGuidanceOptions): string[] {
     "Before a sign-in, code, or takeover, describe submit_secret, list_logins, and request_takeover; before a checkout or address form, describe list_vault_items and fill_card. Never ask for a password, code, or card number in chat.",
     "When a service in the browser has an OpenBot plugin that is not in your tools, also after a failed sign-in or a teammate's sign-in request, call openbot.suggest_marketplace_app.",
     "In a routine run, nobody answers: report a sign-in that needs the user, not a takeover. Otherwise wait for request_takeover to return, because the end of your turn cancels it. After an error or a cancel, no request stays open, so do not tell the user to sign in through it.",
+    "For session restoration, authenticated state sharing, or inspecting auth tokens, call get_cookies to retrieve session cookies and set_cookies to inject cookies into the tab session partition.",
   ].join("\n");
   const signIn = [
     "After a sign-in click, call list_tabs to find a new popup and its openerTabId, take a snapshot of the popup, and continue there. When it closes, go back to the opener and check that the sign-in worked: a closed popup or a Cross-Origin-Opener-Policy console message proves nothing. Select the account that the user asked for, and ask when it is not clear. Keep the viewport stable during sign-in.",
