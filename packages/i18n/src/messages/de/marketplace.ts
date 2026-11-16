@@ -122,6 +122,10 @@ export const messages = {
   "marketplace.app.remove.action": "Entfernen",
   "marketplace.app.remove.confirmTitle": "{name} entfernen?",
   "marketplace.app.remove.keep": "Behalten",
+  "marketplace.app.replace.title": "{server} ersetzen?",
+  "marketplace.app.replace.description":
+    "Du hast bereits einen Server namens {server}, aber er ist nicht {name}. Durch {name} ersetzen? Seine Adresse und gespeicherten Schlüssel werden gelöscht.",
+  "marketplace.app.replace.action": "Ersetzen",
   "marketplace.app.connection": "Verbindung",
   "marketplace.app.access.use": "Kann nutzen",
   "marketplace.app.access.noAgents": "Keine Agenten",
@@ -439,6 +443,16 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Welche Beiträge sind für nächste Woche geplant?",
   "marketplace.plugin.postiz.prompt.draft":
     "Entwirf einen LinkedIn-Beitrag zu unserem neuen Release, aber plane ihn nicht ein.",
+  "marketplace.plugin.trypost.tagline": "Social-Media-Planung",
+  "marketplace.plugin.trypost.description":
+    "Mit TryPost können Agenten deine verbundenen Kanäle auflisten und Beiträge auf X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest und weiteren Netzwerken entwerfen, planen, in die Warteschlange stellen und veröffentlichen. Agenten können auch Statistiken lesen, Ideen und Freigaben verwalten und Veröffentlichungszeiten festlegen. Melde dich im Browser bei deinem TryPost-Konto an und wähle einen Workspace. Agenten können einen Beitrag sofort veröffentlichen, prüfe also jeden Beitrag, bevor du ihn genehmigst.",
+  "marketplace.plugin.trypost.app":
+    "Kanäle, Beiträge, Warteschlange, Ideen und Statistiken über den MCP-Server von TryPost mit Anmeldung im Browser.",
+  "marketplace.plugin.trypost.prompt.week": "Welche Beiträge sind für diese Woche geplant?",
+  "marketplace.plugin.trypost.prompt.draft":
+    "Entwirf einen LinkedIn-Beitrag zu unserem neuen Release, aber plane ihn nicht ein.",
+  "marketplace.plugin.trypost.prompt.analytics":
+    "Welche meiner Beiträge vom letzten Monat hatten das meiste Engagement?",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub und über 1.000 weitere Apps",
   "marketplace.plugin.composio.description":
     "Composio verbindet deine Agenten über einen MCP-Server mit Gmail, Slack, GitHub und über 1.000 weiteren Apps. Melde dich mit deinem Composio-Konto an. Wenn ein Agent eine App braucht, bittet er dich, diese App zu verbinden.",

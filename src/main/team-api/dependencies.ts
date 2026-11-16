@@ -189,6 +189,7 @@ type TeamApiAgentMethods = Pick<
   | "compactAgentContext"
   | "compactTaskContext"
   | "agentIdForRequest"
+  | "pendingApproval"
   | "respondToPrompt"
   | "respondToApproval"
   | "respondToBrowserSecret"
@@ -301,6 +302,7 @@ export type TeamApiProviderAccounts = Pick<
   | "startSignIn"
   | "signInStatus"
   | "cancelSignIn"
+  | "connectKey"
   | "rename"
   | "remove"
   | "setAgentAccount"
@@ -312,8 +314,8 @@ export type TeamApiProviderUsageResets = Pick<AgentService, "providerUsageResets
 /** Its presence is what `#protocolSupport` advertises `provider-sign-out-v1` on. The route is admin-only. */
 export type TeamApiProviderSignOut = Pick<AgentService, "signOutProvider">;
 
-/** Its presence is what `#protocolSupport` advertises `storage-v1` and `storage-disk-v1` on. */
-export type TeamApiStorage = Pick<StorageUsageService, "usage" | "deleteFile" | "clear" | "disk">;
+/** Its presence is what `#protocolSupport` advertises `storage-v1`, `storage-disk-v1` and `storage-user-files-v1` on. */
+export type TeamApiStorage = Pick<StorageUsageService, "usage" | "deleteFile" | "clear" | "disk" | "diskUse">;
 /** Its presence is what `#protocolSupport` advertises `library-folders-v1` on. Each member reads and changes the folders. */
 export type TeamApiLibraryFolders = Pick<LibraryFoldersService, "snapshot" | "change" | "removeAgent" | "removeFiles">;
 /** `machine-resources-v1`: the machine use and its alerts. The routes are admin-only. */
@@ -431,7 +433,7 @@ export type TeamApiInstanceTransfer = Pick<
  */
 export type TeamApiRoutineFlows = Pick<
   RoutineFlowsHandle,
-  "canvas" | "savePosition" | "removePosition" | "connect" | "disconnect" | "updateLink" | "agentsOf"
+  "canvas" | "savePosition" | "removePosition" | "connect" | "disconnect" | "updateLink" | "agentsOf" | "stopRun"
 >;
 
 /**
@@ -674,7 +676,7 @@ export type TeamApiBrowser = Pick<
   | "stopTeach"
   // Behind `browser-page-state`.
   | "stop"
-  // Behind `browser-sign-in`.
+  // Behind `browser-sign-in` and `browser-sign-in-storage-v1`.
   | "importSignIn"
   // The live view, behind `browser-view`. `browser-view-gateway.ts` is what reaches these; a route
   // cannot, because frames outlive the request that asked for them.

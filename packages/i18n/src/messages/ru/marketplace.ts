@@ -140,6 +140,10 @@ export const messages = {
   "marketplace.app.remove.action": "Удалить",
   "marketplace.app.remove.confirmTitle": "Удалить «{name}»?",
   "marketplace.app.remove.keep": "Оставить",
+  "marketplace.app.replace.title": "Заменить {server}?",
+  "marketplace.app.replace.description":
+    "У вас уже есть сервер с именем {server}, но это не {name}. Заменить его на {name}? Его адрес и сохранённые ключи будут удалены.",
+  "marketplace.app.replace.action": "Заменить",
   "marketplace.app.connection": "Подключение",
   "marketplace.app.access.use": "Может использовать",
   "marketplace.app.access.noAgents": "Нет агентов",
@@ -439,6 +443,16 @@ export const messages = {
   "marketplace.plugin.postiz.prompt.week": "Какие посты запланированы на следующую неделю?",
   "marketplace.plugin.postiz.prompt.draft":
     "Подготовь черновик поста в LinkedIn о нашем новом релизе, но не планируй его.",
+  "marketplace.plugin.trypost.tagline": "Планирование публикаций в соцсетях",
+  "marketplace.plugin.trypost.description":
+    "TryPost позволяет агентам просматривать подключённые каналы, а также готовить, планировать, ставить в очередь и публиковать посты в X, LinkedIn, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky, Mastodon, Pinterest и других сетях. Агенты также могут читать аналитику, управлять идеями и согласованиями и задавать время публикаций. Войдите в аккаунт TryPost в браузере и выберите рабочее пространство. Агенты могут опубликовать пост сразу, поэтому проверяйте каждый пост перед одобрением.",
+  "marketplace.plugin.trypost.app":
+    "Каналы, посты, очередь, идеи и аналитика через MCP-сервер TryPost со входом в браузере.",
+  "marketplace.plugin.trypost.prompt.week": "Какие посты запланированы на эту неделю?",
+  "marketplace.plugin.trypost.prompt.draft":
+    "Подготовь черновик поста в LinkedIn о нашем новом релизе, но не планируй его.",
+  "marketplace.plugin.trypost.prompt.analytics":
+    "Какие из моих постов за прошлый месяц получили больше всего вовлечённости?",
   "marketplace.plugin.composio.tagline": "Gmail, Slack, GitHub и ещё более 1000 приложений",
   "marketplace.plugin.composio.description":
     "Composio подключает ваших агентов к Gmail, Slack, GitHub и ещё более чем 1000 приложений через один сервер MCP. Войдите с аккаунтом Composio. Когда агенту нужно приложение, он попросит вас подключить его.",
