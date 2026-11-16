@@ -48,6 +48,7 @@ import { type BrowserOperationError, browserFailure } from "../browser-effects";
 import type { PreparedBrowserSecret } from "../browser-host";
 import type { BrowserCardVault } from "../browser-tool-actions";
 import { type BrowserToolArguments, parseBrowserToolCall } from "../browser-tools";
+import { isProhibitedRootScanCommand, PROHIBITED_ROOT_SCAN_MESSAGE } from "../command-safety";
 import { causeHelpers } from "../effect-boundary";
 import { LINK_CARD_ID_PREFIX, type LinkWallet } from "../link-wallet";
 import { type PasswordVault, type PasswordVaultError, websiteUrl } from "../password-vault";
@@ -1052,6 +1053,7 @@ export class AttentionRegistry {
    * The response shape is the one `respondToApproval` uses for an accepted request.
    */
   #answerWithoutAsking(client: AgentClient, request: AppServerRequest, approval: AgentApproval): boolean {
+    if (approval.command && isProhibitedRootScanCommand(approval.command)) return false;
     if (!this.#answersForAgent(approval.agentId) && !this.#confinedWrite(request, approval)) return false;
     client.respond(request.id, approvalReply(request.method, request.params, "accept", ""));
     return true;
@@ -1127,6 +1129,13 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: kind === "permissions" ? approvalPermissions(request.params) : null,
     };
+    if (kind === "command" && isProhibitedRootScanCommand(approval.command)) {
+      client.respond(
+        request.id,
+        approvalReply(request.method, request.params, "decline", PROHIBITED_ROOT_SCAN_MESSAGE),
+      );
+      return;
+    }
     if (this.#answerWithoutAsking(client, request, approval)) return;
     this.#approvals.set(request.id, {
       client,
@@ -1221,6 +1230,13 @@ export class AttentionRegistry {
       grantRoot: getString(request.params, "grantRoot"),
       permissions: null,
     };
+    if (kind === "command" && isProhibitedRootScanCommand(approval.command)) {
+      client.respond(
+        request.id,
+        approvalReply(request.method, request.params, "decline", PROHIBITED_ROOT_SCAN_MESSAGE),
+      );
+      return;
+    }
     if (this.#answerWithoutAsking(client, request, approval)) return;
     this.#approvals.set(request.id, {
       client,

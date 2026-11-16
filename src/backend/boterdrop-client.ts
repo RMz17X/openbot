@@ -110,11 +110,69 @@ export function getBoterdropCandidateNodes(overrideUrl?: string): string[] {
   return candidates;
 }
 
+interface NodeLatencyRecord {
+  latencyMs: number;
+  lastChecked: number;
+  online: boolean;
+}
+
+const nodeLatencyCache = new Map<string, NodeLatencyRecord>();
+const LATENCY_CACHE_TTL_MS = 60_000;
+
+export function recordNodeLatency(url: string, latencyMs: number, online: boolean): void {
+  nodeLatencyCache.set(url, {
+    latencyMs,
+    lastChecked: Date.now(),
+    online,
+  });
+}
+
+function sortCandidatesByLatency(nodes: string[], now: number): string[] {
+  return [...nodes].sort((a, b) => {
+    const recA = nodeLatencyCache.get(a);
+    const recB = nodeLatencyCache.get(b);
+
+    const freshA = recA && now - recA.lastChecked < LATENCY_CACHE_TTL_MS;
+    const freshB = recB && now - recB.lastChecked < LATENCY_CACHE_TTL_MS;
+
+    if (freshA && freshB) {
+      if (recA.online !== recB.online) {
+        return recA.online ? -1 : 1;
+      }
+      return recA.latencyMs - recB.latencyMs;
+    }
+    if (freshA) {
+      return recA.online ? -1 : 1;
+    }
+    if (freshB) {
+      return recB.online ? 1 : -1;
+    }
+    return 0;
+  });
+}
+
 /**
- * Resolves the primary gateway from candidates, falling back to the first available node.
+ * Returns candidate Boterdrop solver URLs ordered by lowest latency.
+ * Healthy nodes with lowest latency come first.
+ */
+export function getOrderedBoterdropNodes(overrideUrl?: string): string[] {
+  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  if (candidates.length <= 1) return candidates;
+
+  const now = Date.now();
+  const [first, ...rest] = candidates;
+  if (overrideUrl && first === overrideUrl.trim().replace(/\/+$/, "")) {
+    return [first, ...sortCandidatesByLatency(rest, now)];
+  }
+
+  return sortCandidatesByLatency(candidates, now);
+}
+
+/**
+ * Resolves the primary gateway from candidates, prioritizing the lowest latency node.
  */
 export function resolveBoterdropGateway(overrideUrl?: string): string {
-  const nodes = getBoterdropCandidateNodes(overrideUrl);
+  const nodes = getOrderedBoterdropNodes(overrideUrl);
   return nodes[0] ?? DEFAULT_BOTERDROP_NODES[0];
 }
 
@@ -136,11 +194,12 @@ export async function getHealthyBoterdropGateway(overrideUrl?: string): Promise<
         method: "GET",
         signal: AbortSignal.timeout(1_500),
       });
-      if (res.ok) {
-        return { url, latency: Date.now() - start, ok: true };
-      }
-      return { url, latency: Date.now() - start, ok: false };
+      const latency = Date.now() - start;
+      const ok = res.ok;
+      recordNodeLatency(url, latency, ok);
+      return { url, latency, ok };
     } catch {
+      recordNodeLatency(url, 9999, false);
       return { url, latency: 9999, ok: false };
     }
   });
@@ -198,10 +257,13 @@ export async function getBoterdropPoolStatus(overrideUrl?: string): Promise<Bote
         });
         const latencyMs = Date.now() - start;
         if (res.ok) {
+          recordNodeLatency(url, latencyMs, true);
           return { url, status: "online" as const, latencyMs };
         }
+        recordNodeLatency(url, latencyMs, false);
         return { url, status: "degraded" as const, latencyMs, message: `HTTP ${res.status}` };
       } catch (error) {
+        recordNodeLatency(url, 9999, false);
         return {
           url,
           status: "offline" as const,
@@ -231,7 +293,7 @@ export async function solveCloudflareClearance(
   timeoutSec = 45,
   overrideUrl?: string,
 ): Promise<BoterdropClearanceResult> {
-  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  const candidates = getOrderedBoterdropNodes(overrideUrl);
   let lastError: Error | null = null;
 
   for (const gateway of candidates) {
@@ -248,6 +310,7 @@ export async function solveCloudflareClearance(
       });
 
       if (submitRes.status !== 202) {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
@@ -255,17 +318,20 @@ export async function solveCloudflareClearance(
       const submitData = submitResponseSchema.safeParse(submitRaw);
       const taskId = submitData.success ? submitData.data.task_id : undefined;
       if (!taskId) {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
       const pollRes = await pollTaskResult(gateway, taskId, timeoutSec + 15);
       if (pollRes.status !== "success") {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
       const clearanceData = clearanceValueSchema.safeParse(pollRes.value);
       const cf_clearance = clearanceData.success ? (clearanceData.data.cf_clearance ?? "") : "";
       if (cf_clearance) {
+        recordNodeLatency(gateway, pollRes.elapsed_time ? pollRes.elapsed_time * 1000 : 100, true);
         return {
           cf_clearance,
           user_agent: clearanceData.success ? clearanceData.data.user_agent : undefined,
@@ -275,6 +341,7 @@ export async function solveCloudflareClearance(
         };
       }
     } catch (err) {
+      recordNodeLatency(gateway, 9999, false);
       lastError = err instanceof Error ? err : new Error(String(err));
       logger.warn("Solver node attempt failed, trying next candidate", { gateway, error: String(err) });
     }
@@ -292,7 +359,7 @@ export async function solveTurnstile(
   action?: string,
   overrideUrl?: string,
 ): Promise<BoterdropTurnstileResult> {
-  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  const candidates = getOrderedBoterdropNodes(overrideUrl);
   let lastError: Error | null = null;
 
   for (const gateway of candidates) {
@@ -312,6 +379,7 @@ export async function solveTurnstile(
       });
 
       if (submitRes.status !== 202) {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
@@ -319,16 +387,19 @@ export async function solveTurnstile(
       const submitData = submitResponseSchema.safeParse(submitRaw);
       const taskId = submitData.success ? submitData.data.task_id : undefined;
       if (!taskId) {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
       const pollRes = await pollTaskResult(gateway, taskId, 90);
       if (pollRes.status !== "success") {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
       const token = typeof pollRes.value === "string" ? pollRes.value : "";
       if (token) {
+        recordNodeLatency(gateway, pollRes.elapsed_time ? pollRes.elapsed_time * 1000 : 100, true);
         return {
           token,
           elapsed_time: pollRes.elapsed_time,
@@ -336,6 +407,7 @@ export async function solveTurnstile(
         };
       }
     } catch (err) {
+      recordNodeLatency(gateway, 9999, false);
       lastError = err instanceof Error ? err : new Error(String(err));
       logger.warn("Turnstile solve attempt failed on node, trying next candidate", { gateway, error: String(err) });
     }
@@ -352,7 +424,7 @@ export async function solveAwsWafToken(
   timeoutSec = 45,
   overrideUrl?: string,
 ): Promise<BoterdropAwsResult> {
-  const candidates = getBoterdropCandidateNodes(overrideUrl);
+  const candidates = getOrderedBoterdropNodes(overrideUrl);
   let lastError: Error | null = null;
 
   for (const gateway of candidates) {
@@ -369,6 +441,7 @@ export async function solveAwsWafToken(
       });
 
       if (submitRes.status !== 202) {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
@@ -376,21 +449,25 @@ export async function solveAwsWafToken(
       const submitData = submitResponseSchema.safeParse(submitRaw);
       const taskId = submitData.success ? submitData.data.task_id : undefined;
       if (!taskId) {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
       const pollRes = await pollTaskResult(gateway, taskId, timeoutSec + 15);
       if (pollRes.status !== "success") {
+        recordNodeLatency(gateway, 9999, false);
         continue;
       }
 
       const token = typeof pollRes.value === "string" ? pollRes.value : "";
+      recordNodeLatency(gateway, pollRes.elapsed_time ? pollRes.elapsed_time * 1000 : 100, true);
       return {
         token,
         elapsed_time: pollRes.elapsed_time,
         solver_endpoint: gateway,
       };
     } catch (err) {
+      recordNodeLatency(gateway, 9999, false);
       lastError = err instanceof Error ? err : new Error(String(err));
       logger.warn("AWS token solve attempt failed on node, trying next candidate", { gateway, error: String(err) });
     }

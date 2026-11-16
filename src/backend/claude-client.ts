@@ -86,6 +86,7 @@ import {
   cliPathEnvironment,
   cliSpawnTarget,
 } from "./cli";
+import { isProhibitedRootScanCommand, PROHIBITED_ROOT_SCAN_MESSAGE } from "./command-safety";
 import {
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
@@ -1353,6 +1354,12 @@ export class ClaudeAgentClient extends EventEmitter<ClientEvents> {
                 toolInput,
                 options.toolUseID ?? randomUUID(),
               );
+          }
+          if (toolName === "Bash") {
+            const cmd = isDynamicRecord(toolInput) && isString(toolInput.command) ? toolInput.command : "";
+            if (isProhibitedRootScanCommand(cmd)) {
+              return { behavior: "deny", message: PROHIBITED_ROOT_SCAN_MESSAGE };
+            }
           }
           if (toolName !== "AskUserQuestion") {
             return yield* providerCall(

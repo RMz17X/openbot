@@ -69,6 +69,7 @@ import {
   ProviderTurnActiveError,
 } from "./agent-client";
 import { type AgentCliInfo, cliPathEnvironment, compareReleases, isVersion } from "./cli";
+import { isProhibitedRootScanCommand } from "./command-safety";
 import { runCauseEffect } from "./effect-boundary";
 import { IdleThreadPool } from "./idle-thread-pool";
 import { type DynamicToolNamespace, LocalMcpBridge, type LocalMcpSession } from "./local-mcp-bridge";
@@ -4119,6 +4120,13 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     if (thread?.needsResume && !thread.activeTurn) return { outcome: { outcome: "cancelled" } };
     const turn = thread?.activeTurn;
     const turnId = turn?.id ?? randomUUID();
+    const command = params.toolCall.kind === "execute" ? printableInput(params.toolCall.rawInput) : null;
+    if (command && isProhibitedRootScanCommand(command)) {
+      const reject = bestPermissionOption(params.options, false);
+      return reject
+        ? { outcome: { outcome: "selected", optionId: reject.optionId } }
+        : { outcome: { outcome: "cancelled" } };
+    }
     const kind =
       params.toolCall.kind === "execute"
         ? "command"
