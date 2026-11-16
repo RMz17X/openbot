@@ -2556,7 +2556,7 @@ export class CentralAuthManager extends EventEmitter<CentralAuthEvents> {
   }
 }
 
-export function readCentralAuthApiUrl(value: string | undefined, fallback = "http://127.0.0.1:3100"): string {
+export function readCentralAuthApiUrl(value: string | undefined, fallback = "https://api.openbot.run"): string {
   const url = new URL(value ?? fallback);
   const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
   if ((url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) || url.pathname !== "/") {
