@@ -46,6 +46,7 @@ import {
   browserProxyChoices,
   createAfterMenuClose,
 } from "./BrowserProxies";
+import { BrowserSolversSection, type BrowserSolversSectionProps } from "./BrowserSolversSection";
 
 export interface BrowserProfilesPanelProps {
   /** Undefined while the profiles load. */
@@ -65,6 +66,8 @@ export interface BrowserProfilesPanelProps {
   menuMount?: HTMLElement | undefined;
   /** The saved proxies, when the server has proxy routes. Undefined hides the proxy choice. */
   proxies?: BrowserProfileProxies | undefined;
+  /** Configuration or callbacks for CAPTCHA solver pool. */
+  solvers?: BrowserSolversSectionProps | undefined;
 }
 
 interface BrowserProfilesDraft {
@@ -452,6 +455,7 @@ export function BrowserProfilesPanel(props: BrowserProfilesPanelProps) {
           </>
         )}
       </Show>
+      <BrowserSolversSection disabled={draft.busy} {...props.solvers} />
       <Show when={!draft.confirming && !draft.deletingProxy && !draft.changingProxy && !draft.sharing && draft.failure}>
         {(failure) => (
           <Text tone="danger" variant="caption" role="alert">
