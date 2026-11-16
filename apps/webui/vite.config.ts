@@ -28,7 +28,7 @@ function normalizePath(path: string): string {
  * Refuses a build that would bake a credential into the bundle.
  *
  * The direct mode signs in from the browser: the WebUI posts the password to the Team API and
- * keeps only the returned session token, in the tab's sessionStorage. A password in the bundle is
+ * keeps only the returned session token, in the browser's localStorage. A password in the bundle is
  * a permanent credential in a static file every browser downloads, so the build stops when one is
  * set. The token is a short-lived session token, so it is allowed through.
  */
