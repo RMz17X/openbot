@@ -205,7 +205,7 @@ export class ServerMemory implements HostMemory {
     }
     if (sample.available < criticalBytes(sample)) return "critical";
     const free = sample.available - this.#reservations.size * TURN_RESERVE_BYTES;
-    const low = Math.max(512 * MIB, sample.total * 0.12);
+    const low = Math.max(512 * MIB, sample.total * 0.065);
     if (free < low) return "low";
     if (this.#level !== "ok" && free < low + RECOVER_MARGIN_BYTES) return "low";
     return "ok";

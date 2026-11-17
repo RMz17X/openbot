@@ -10,7 +10,13 @@ const submitResponseSchema = z.object({
 const pollResponseSchema = z.object({
   status: z.string(),
   value: z.unknown().optional(),
+  aws_waf_token: z.string().optional(),
   elapsed_time: z.number().optional(),
+});
+
+const awsTokenValueSchema = z.object({
+  aws_waf_token: z.string().optional(),
+  token: z.string().optional(),
 });
 
 const cookieItemSchema = z.object({
@@ -459,13 +465,29 @@ export async function solveAwsWafToken(
         continue;
       }
 
-      const token = typeof pollRes.value === "string" ? pollRes.value : "";
-      recordNodeLatency(gateway, pollRes.elapsed_time ? pollRes.elapsed_time * 1000 : 100, true);
-      return {
-        token,
-        elapsed_time: pollRes.elapsed_time,
-        solver_endpoint: gateway,
-      };
+      let token = "";
+      if (typeof pollRes.aws_waf_token === "string" && pollRes.aws_waf_token.length > 0) {
+        token = pollRes.aws_waf_token;
+      } else if (typeof pollRes.value === "string") {
+        token = pollRes.value;
+      } else if (pollRes.value && typeof pollRes.value === "object") {
+        const parsed = awsTokenValueSchema.safeParse(pollRes.value);
+        if (parsed.success) {
+          token = parsed.data.aws_waf_token ?? parsed.data.token ?? "";
+        }
+      }
+
+      if (token) {
+        recordNodeLatency(gateway, pollRes.elapsed_time ? pollRes.elapsed_time * 1000 : 100, true);
+        return {
+          token,
+          elapsed_time: pollRes.elapsed_time,
+          solver_endpoint: gateway,
+        };
+      }
+
+      recordNodeLatency(gateway, 9999, false);
+      logger.warn("AWS token solve returned empty token, trying next candidate", { gateway });
     } catch (err) {
       recordNodeLatency(gateway, 9999, false);
       lastError = err instanceof Error ? err : new Error(String(err));

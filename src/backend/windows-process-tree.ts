@@ -95,9 +95,17 @@ function getPosixDescendantPids(rootPid: number): number[] {
 /**
  * Signals all descendant processes on POSIX in reverse order to ensure clean tree termination.
  */
-function killPosixProcessTree(rootPid: number, signal: NodeJS.Signals): void {
-  const descendants = getPosixDescendantPids(rootPid);
-  for (const pid of descendants.reverse()) {
+function killPosixProcessTree(rootPid: number, signal: NodeJS.Signals, trackedPids?: Set<number>): Set<number> {
+  const allPids = trackedPids ?? new Set<number>();
+  for (const pid of getPosixDescendantPids(rootPid)) {
+    allPids.add(pid);
+  }
+  for (const pid of Array.from(allPids)) {
+    for (const childPid of getPosixDescendantPids(pid)) {
+      allPids.add(childPid);
+    }
+  }
+  for (const pid of Array.from(allPids).reverse()) {
     try {
       process.kill(pid, signal);
     } catch {
@@ -109,6 +117,7 @@ function killPosixProcessTree(rootPid: number, signal: NodeJS.Signals): void {
   } catch {
     // Process already terminated
   }
+  return allPids;
 }
 
 /**
@@ -121,18 +130,19 @@ export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: Chi
   if (process.platform === "win32") return yield* stopWindowsProcessTree(child);
   const pid = child.pid;
   yield* Effect.callback<void>((resume) => {
+    const trackedPids = new Set<number>();
     const forceKill = setTimeout(() => {
       if (child.exitCode === null) {
-        killPosixProcessTree(pid, "SIGKILL");
+        killPosixProcessTree(pid, "SIGKILL", trackedPids);
       }
     }, 2_000);
     const exited = () => {
       clearTimeout(forceKill);
-      killPosixProcessTree(pid, "SIGKILL");
+      killPosixProcessTree(pid, "SIGKILL", trackedPids);
       resume(Effect.void);
     };
     child.once("exit", exited);
-    killPosixProcessTree(pid, "SIGTERM");
+    killPosixProcessTree(pid, "SIGTERM", trackedPids);
     return Effect.sync(() => {
       clearTimeout(forceKill);
       child.off("exit", exited);

@@ -32,6 +32,7 @@ type PrivaultPasswordItem = z.infer<typeof privaultPasswordItemSchema>;
 const privaultPasswordListSchema = z.union([
   z.array(privaultPasswordItemSchema),
   z.object({ items: z.array(privaultPasswordItemSchema) }).transform((val) => val.items),
+  z.object({ entries: z.array(privaultPasswordItemSchema) }).transform((val) => val.entries),
 ]);
 
 const privaultTotpResponseSchema = z.object({
@@ -54,6 +55,20 @@ function parsePasswordItems(data: unknown): PrivaultPasswordItem[] {
   return result.success ? result.data : [];
 }
 
+function extractDomain(origin: string): string {
+  const domain = getDomain(origin, { allowPrivateDomains: true });
+  if (domain) return domain;
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    try {
+      return new URL(`https://${origin}`).hostname;
+    } catch {
+      return origin;
+    }
+  }
+}
+
 export class PrivaultPasswordVault implements PasswordVault {
   readonly #config: PrivaultVaultConfig;
 
@@ -69,7 +84,7 @@ export class PrivaultPasswordVault implements PasswordVault {
     Effect.fn("PrivaultPasswordVault.loginsFor")(function* (this: PrivaultPasswordVault, origin: string) {
       if (!this.connected()) return null;
       try {
-        const domain = getDomain(origin, { allowPrivateDomains: true }) || new URL(origin).hostname;
+        const domain = extractDomain(origin);
         const res = yield* Effect.tryPromise({
           try: async () => {
             const raw = await this.#request("GET", `/api/agent/passwords?q=${encodeURIComponent(domain)}`);
@@ -84,11 +99,10 @@ export class PrivaultPasswordVault implements PasswordVault {
 
         const logins: VaultLogin[] = [];
         for (const item of res) {
-          const itemUrl = item.website_url || item.url || item.label || "";
-          const matches =
-            websiteMatchesOrigin({ url: itemUrl, autofill: "anywhere" }, origin) ||
-            itemUrl.toLowerCase().includes(domain.toLowerCase()) ||
-            (item.label?.toLowerCase().includes(domain.toLowerCase()) ?? false);
+          const candidateUrl = item.website_url || item.url || item.label || "";
+          const matches = candidateUrl
+            ? websiteMatchesOrigin({ url: candidateUrl, autofill: "anywhere" }, origin)
+            : false;
 
           if (matches) {
             logins.push({
@@ -122,7 +136,8 @@ export class PrivaultPasswordVault implements PasswordVault {
       if (kind === "password") {
         const res = yield* Effect.tryPromise({
           try: async () => {
-            const raw = await this.#request("GET", `/api/agent/passwords?q=${encodeURIComponent(loginId)}`);
+            const domain = extractDomain(origin);
+            const raw = await this.#request("GET", `/api/agent/passwords?q=${encodeURIComponent(domain)}`);
             const items = parsePasswordItems(raw);
             const matched = items.find((i) => String(i.id) === loginId || i.label === loginId);
             return matched?.password_plaintext || matched?.password || null;
@@ -135,11 +150,27 @@ export class PrivaultPasswordVault implements PasswordVault {
       if (kind === "totp") {
         const res = yield* Effect.tryPromise({
           try: async () => {
-            const domain = getDomain(origin, { allowPrivateDomains: true }) || new URL(origin).hostname;
-            const result = await this.#request("POST", "/api/agent/get_totp", {
-              issuer: loginId || domain,
+            const domain = extractDomain(origin);
+            const sld = domain.split(".")[0];
+            const rawPw = await this.#request("GET", `/api/agent/passwords?q=${encodeURIComponent(domain)}`);
+            const items = parsePasswordItems(rawPw);
+            const matchedItem = items.find((i) => String(i.id) === loginId || i.label === loginId);
+            const issuer = matchedItem?.label || sld;
+            const accountName = matchedItem?.username || undefined;
+
+            let result = await this.#request("POST", "/api/agent/get_totp", {
+              issuer,
+              ...(accountName ? { account_name: accountName } : {}),
             });
-            const parsed = privaultTotpResponseSchema.safeParse(result);
+            let parsed = privaultTotpResponseSchema.safeParse(result);
+            if (!parsed.success && accountName) {
+              result = await this.#request("POST", "/api/agent/get_totp", { issuer });
+              parsed = privaultTotpResponseSchema.safeParse(result);
+            }
+            if (!parsed.success && issuer !== sld) {
+              result = await this.#request("POST", "/api/agent/get_totp", { issuer: sld });
+              parsed = privaultTotpResponseSchema.safeParse(result);
+            }
             return parsed.success ? parsed.data.code : null;
           },
           catch: (cause) => new PasswordVaultError({ cause }),
