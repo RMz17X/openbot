@@ -3659,7 +3659,11 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           throw new AgentSettingsRefused(sourceText("error.agent.workspaceOnlyMacOnly"));
         }
         if (requestedProvider && previous && requestedProvider !== providerForAgent(previous)) {
-          if (!input.model || !input.provider) {
+          // A model that the host knows also identifies its provider. This keeps older clients that
+          // send only a model atomic without making the host guess when the model is unknown.
+          const hasAtomicProviderAndModel =
+            input.model !== undefined && (input.provider !== undefined || requestedModel !== undefined);
+          if (!hasAtomicProviderAndModel) {
             throw new Error("Changing provider requires an atomic provider and model selection.");
           }
           // A change that a user or an agent asks for while work runs is queued below. Automatic moves wait.
