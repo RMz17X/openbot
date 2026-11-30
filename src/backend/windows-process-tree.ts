@@ -1,8 +1,12 @@
-import { type ChildProcess, type ExecFileException, execFile } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { win32 } from "node:path";
+import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Deferred, Effect, Fiber, Schema } from "effect";
+import type { ProcessLaunch, RunningProcess } from "./process-launch";
+import { launchedProcessOutput } from "./process-launch-output";
+import { isProcessGroupLeader } from "./provider-process-group";
 
 class ProcessTreeFailed extends Schema.TaggedError<ProcessTreeFailed>()("ProcessTreeFailed", {
   cause: Schema.Defect(),
@@ -12,23 +16,51 @@ const logger = createOpenBotLogger("windows-process-tree");
 
 const TASKKILL_PROCESS_NOT_FOUND_EXIT_CODE = 128;
 
-const stoppingTrees = new WeakMap<ChildProcess, Deferred.Deferred<void, ProcessTreeFailed>>();
+const stoppingTrees = new WeakMap<RunningProcess, Deferred.Deferred<void, ProcessTreeFailed>>();
 
-const taskkillTree = (pid: number) =>
-  Effect.tryPromise({
+interface TaskkillFailure {
+  readonly code: number | string | null;
+}
+
+let processTreeLaunch: ProcessLaunch | null = null;
+
+export function setWindowsProcessTreeLauncher(launch: ProcessLaunch | null): void {
+  processTreeLaunch = launch;
+}
+
+function taskkillFailure(cause: unknown): TaskkillFailure {
+  const code = isDynamicRecord(cause) ? cause.code : null;
+  return { code: isNumber(code) || isString(code) ? code : null };
+}
+
+function taskkillCommand(pid: number) {
+  return {
+    command: win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
+    args: ["/pid", String(pid), "/T", "/F"],
+  };
+}
+
+const launchedTaskkillTree = (launch: ProcessLaunch, pid: number): Effect.Effect<TaskkillFailure | null> =>
+  launchedProcessOutput(launch, { ...taskkillCommand(pid), env: process.env }).pipe(
+    Effect.as(null),
+    Effect.catch((failure) => Effect.succeed(taskkillFailure(failure.cause))),
+  );
+
+const execFileTaskkillTree = (pid: number) => {
+  const { command, args } = taskkillCommand(pid);
+  return Effect.tryPromise({
     try: () =>
-      new Promise<ExecFileException | null>((resolve) =>
-        execFile(
-          win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
-          ["/pid", String(pid), "/T", "/F"],
-          { windowsHide: true },
-          (error) => resolve(error),
-        ),
+      new Promise<TaskkillFailure | null>((resolve) =>
+        execFile(command, args, { windowsHide: true }, (error) => resolve(error ? taskkillFailure(error) : null)),
       ),
     catch: (cause) => new ProcessTreeFailed({ cause }),
   });
+};
 
-export const stopWindowsProcessTree = Effect.fn("WindowsProcessTree.stop")(function* (child: ChildProcess) {
+const taskkillTree = (pid: number): Effect.Effect<TaskkillFailure | null, ProcessTreeFailed> =>
+  processTreeLaunch ? launchedTaskkillTree(processTreeLaunch, pid) : execFileTaskkillTree(pid);
+
+export const stopWindowsProcessTree = Effect.fn("WindowsProcessTree.stop")(function* (child: RunningProcess) {
   const pid = child.pid;
   if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   const running = stoppingTrees.get(child);
@@ -45,7 +77,7 @@ export const stopWindowsProcessTree = Effect.fn("WindowsProcessTree.stop")(funct
   );
 }, Effect.uninterruptible);
 
-const stopTree = Effect.fn("WindowsProcessTree.stopTree")(function* (child: ChildProcess, pid: number) {
+const stopTree = Effect.fn("WindowsProcessTree.stopTree")(function* (child: RunningProcess, pid: number) {
   const exited = yield* Effect.forkChild(
     Effect.callback<void>((resume) => {
       const onExit = () => {
@@ -66,7 +98,7 @@ const stopTree = Effect.fn("WindowsProcessTree.stopTree")(function* (child: Chil
   ) {
     const again = yield* taskkillTree(pid);
     if (again && child.exitCode === null && child.signalCode === null)
-      logger.warn("taskkill did not stop a process tree.", { pid, code: again.code ?? null });
+      logger.warn("taskkill did not stop a process tree.", { pid, code: again.code });
   }
   yield* Effect.try({
     try: () => {
@@ -77,9 +109,17 @@ const stopTree = Effect.fn("WindowsProcessTree.stopTree")(function* (child: Chil
   yield* Fiber.join(exited);
 });
 
-/**
- * Traverses Linux /proc/<pid>/task/<pid>/children recursively to discover all descendant PIDs.
- */
+function signalPosixProcess(child: RunningProcess, signal: NodeJS.Signals): void {
+  const pid = child.pid;
+  if (pid !== undefined && isProcessGroupLeader(child)) {
+    try {
+      process.kill(-pid, signal);
+      return;
+    } catch {}
+  }
+  child.kill(signal);
+}
+
 function getPosixDescendantPids(rootPid: number): number[] {
   const descendants: number[] = [];
   const queue = [rootPid];
@@ -98,9 +138,7 @@ function getPosixDescendantPids(rootPid: number): number[] {
             .map(Number)
             .filter((n) => Number.isInteger(n) && n > 0);
         }
-      } catch {
-        // Process might have exited or /proc entry unreadable
-      }
+      } catch {}
     }
     for (const childPid of childPids) {
       if (!seen.has(childPid)) {
@@ -113,56 +151,36 @@ function getPosixDescendantPids(rootPid: number): number[] {
   return descendants;
 }
 
-/**
- * Signals all descendant processes on POSIX in reverse order to ensure clean tree termination.
- */
-function killPosixProcessTree(rootPid: number, signal: NodeJS.Signals, trackedPids?: Set<number>): Set<number> {
-  const allPids = trackedPids ?? new Set<number>();
-  for (const pid of getPosixDescendantPids(rootPid)) {
-    allPids.add(pid);
+function killPosixProcessTree(child: RunningProcess, signal: NodeJS.Signals, trackedPids: Set<number>): void {
+  const rootPid = child.pid;
+  if (rootPid === undefined) return;
+  for (const pid of getPosixDescendantPids(rootPid)) trackedPids.add(pid);
+  for (const pid of Array.from(trackedPids)) {
+    for (const childPid of getPosixDescendantPids(pid)) trackedPids.add(childPid);
   }
-  for (const pid of Array.from(allPids)) {
-    for (const childPid of getPosixDescendantPids(pid)) {
-      allPids.add(childPid);
-    }
-  }
-  for (const pid of Array.from(allPids).reverse()) {
+  for (const pid of Array.from(trackedPids).reverse()) {
     try {
       process.kill(pid, signal);
-    } catch {
-      // Process already terminated
-    }
+    } catch {}
   }
-  try {
-    process.kill(rootPid, signal);
-  } catch {
-    // Process already terminated
-  }
-  return allPids;
+  signalPosixProcess(child, signal);
 }
 
-/**
- * Ends a provider process and waits for it to exit. On Windows it stops the whole tree. On POSIX it
- * sends SIGTERM to the process and all descendants, then SIGKILL when still running after 2 seconds.
- */
-export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: ChildProcess) {
+export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: RunningProcess) {
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32") return yield* stopWindowsProcessTree(child);
-  const pid = child.pid;
   yield* Effect.callback<void>((resume) => {
     const trackedPids = new Set<number>();
     const forceKill = setTimeout(() => {
-      if (child.exitCode === null) {
-        killPosixProcessTree(pid, "SIGKILL", trackedPids);
-      }
+      if (child.exitCode === null) killPosixProcessTree(child, "SIGKILL", trackedPids);
     }, 2_000);
     const exited = () => {
       clearTimeout(forceKill);
-      killPosixProcessTree(pid, "SIGKILL", trackedPids);
+      killPosixProcessTree(child, "SIGKILL", trackedPids);
       resume(Effect.void);
     };
     child.once("exit", exited);
-    killPosixProcessTree(pid, "SIGTERM", trackedPids);
+    killPosixProcessTree(child, "SIGTERM", trackedPids);
     return Effect.sync(() => {
       clearTimeout(forceKill);
       child.off("exit", exited);
@@ -170,18 +188,12 @@ export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: Chi
   });
 });
 
-/**
- * Stops a process that may run under `cmd.exe`, such as a sign-in through a `.cmd` launcher, and
- * does not wait for it. Elsewhere SIGTERM goes to the process and all its descendants.
- */
-export const stopProcessTree = Effect.fn("ProcessTree.stop")(function* (child: ChildProcess) {
+export const stopProcessTree = Effect.fn("ProcessTree.stop")(function* (child: RunningProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32") yield* stopWindowsProcessTree(child);
-  else if (child.pid !== undefined) {
-    const pid = child.pid;
+  else
     yield* Effect.try({
-      try: () => killPosixProcessTree(pid, "SIGTERM"),
+      try: () => killPosixProcessTree(child, "SIGTERM", new Set()),
       catch: (cause) => new ProcessTreeFailed({ cause }),
     });
-  }
 });

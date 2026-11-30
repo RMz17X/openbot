@@ -50,12 +50,13 @@ import { localeDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, registerSecretValue, toLogValue } from "@openbot/logging";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client";
+import { ACCOUNT_LIVE_CHECK_INTERVAL_MS } from "@openbot/team-client/account-live";
 import { installRemoteSyncProfileSink } from "@openbot/team-client/sync-profile";
 import { ANALYTICS_GENERATIONS, openPanelTransport, ReportQueue } from "@openbot/telemetry";
 import { fileReportStorage } from "@openbot/telemetry/node";
 import { makeWASocket } from "@openbot/whatsapp/baileys";
 import { makeOpenBotSignalRepository } from "@openbot/whatsapp/signal-repository";
-import { Effect, Fiber, Schema } from "effect";
+import { Effect, Fiber, ManagedRuntime, Schema } from "effect";
 import {
   app,
   BrowserWindow,
@@ -125,6 +126,7 @@ import { StorageUsageScanner, StorageUsageService } from "../backend/storage-usa
 import { TeamChatStore } from "../backend/team-chat-store";
 import { UserBrowsingLog } from "../backend/user-browsing-log";
 import { UserFilesBytes } from "../backend/user-files-bytes";
+import { setWindowsProcessTreeLauncher } from "../backend/windows-process-tree";
 import { WORKFLOW_FOLDERS_FILE, WorkflowFoldersStore } from "../backend/workflow-folders-store";
 import { clearFlatBackground } from "../backend/workflows/flat-background";
 import { workflowFileOwners } from "../backend/workflows/workflow-file-owners";
@@ -139,6 +141,7 @@ import {
   workflowNoticeEvent,
 } from "../backend/workflows/workflows";
 import { ACCOUNT_ACTIVITY_PATH, HostAccountActivity } from "./account-activity-reporter";
+import { type AccountLiveConnection, createAccountLiveConnection } from "./account-live-connection";
 import { centralAuthApiUrl, createCentralAuthManager, safeStorageCipher } from "./account-service-access";
 import { type AcpRegistry, createAcpRegistry } from "./acp-registry";
 import { AGENT_ACCESS_FILE, AgentAccessStore } from "./agent-access-store";
@@ -279,6 +282,7 @@ import {
   hostAgentWebhookKeys,
   type WebhookDeliveryReport,
 } from "./host-events-service";
+import { HostLiveConnection } from "./host-live-connection";
 import { HostReleaseService, readInstallationMode } from "./host-release-service";
 import { HostService } from "./host-service";
 import { HostSignalHomeService, SIGNAL_HOME_PREFERENCE_FILE } from "./host-signal-home";
@@ -474,6 +478,7 @@ import { SkillMarketplaceService } from "./skill-marketplace-service";
 import { SLACK_DEV_CALLBACK_PATH, startSlackDevCallbackServer } from "./slack-dev-callback-server";
 import { SpeechPreferenceStore } from "./speech-preference-store";
 import { StartupTiming } from "./startup-timing";
+import { workBlockingStuckSetupRestart } from "./stuck-setup-restart";
 import { AGENT_CERTIFICATES_FILE, agentCertificateEnvironment } from "./system-certificates";
 import { createSystemCliTracker } from "./system-cli-tracker";
 import { mcpSignInSharedWithOthers } from "./team-api/mcp-member-access";
@@ -641,6 +646,7 @@ const TEARDOWN_ORDER = {
   watchWidgetPush: 85.7,
   watchRelay: 85.75,
   signalIngress: 86,
+  hostLive: 89,
   host: 90,
   clientBrowser: 98,
   browserEgress: 99,
@@ -696,6 +702,7 @@ export interface ApplicationServiceContext {
   forwardSpeechModelStatus: (status: SpeechModelStatus) => void;
   forwardVoiceServerSettings: (settings: VoiceServerSettings | null) => void;
   forwardWorkflowNotice: (notice: WorkflowNotice) => void;
+  forwardAccountCreditsChanged: () => void;
   prepareForUpdateInstall: () => Promise<void>;
   quitting: () => boolean;
 }
@@ -734,6 +741,7 @@ export interface ApplicationServices {
   browserView: BrowserViewClient;
   updater: UpdateService;
   describeRestartReadiness: () => RestartReadiness;
+  describeStuckSetupRestartWork: () => string[];
   hostUpdateCoordinator: HostUpdateCoordinator;
   requestedUpdate: RequestedUpdate;
   idleRestart: IdleRestart;
@@ -793,6 +801,7 @@ export interface ApplicationServices {
   remoteServers: RemoteServerManager;
   localServers: LocalServers | null;
   centralAuth: CentralAuthManager;
+  accountLive: AccountLiveConnection;
   skills: SkillMarketplaceService;
   pluginCatalog: PluginCatalogService;
   hostedSites: HostedSiteDesktopService;
@@ -855,6 +864,15 @@ interface MessagingServicesContext {
   openLink: (url: string) => Promise<void>;
 }
 
+function resolveSessionProxy(url: string): Effect.Effect<string> {
+  return Effect.tryPromise(() => session.defaultSession.resolveProxy(url)).pipe(
+    Effect.tapError(() =>
+      Effect.sync(() => logger.warn("OpenBot could not read the proxy settings. It connects directly.")),
+    ),
+    Effect.orElseSucceed(() => "DIRECT"),
+  );
+}
+
 async function createMessagingServices({
   teardown,
   secretCipher,
@@ -892,17 +910,11 @@ async function createMessagingServices({
     issueDiscordRoute: (hostId) => centralAuth.issueDiscordRoute(hostId).pipe(toRemoteWorkflowError),
     issueWebhookRoute: (hostId) => centralAuth.issueWebhookRoute(hostId).pipe(toRemoteWorkflowError),
     issueTelegramRoute: (hostId) => centralAuth.issueTelegramRoute(hostId).pipe(toRemoteWorkflowError),
-    issueIngressTickets: (hostId, routes) =>
-      centralAuth.issueIngressTickets(hostId, routes).pipe(toRemoteWorkflowError),
+    issueIngressTickets: (hostId, routes, ingressHome) =>
+      centralAuth.issueIngressTickets(hostId, routes, ingressHome).pipe(toRemoteWorkflowError),
     issueGitHubRoute,
     queueKey: () => loadIngressQueueKey(join(app.getPath("userData"), INGRESS_QUEUE_KEY_FILE), secretCipher),
-    resolveProxy: (url) =>
-      Effect.tryPromise(() => session.defaultSession.resolveProxy(url)).pipe(
-        Effect.tapError(() =>
-          Effect.sync(() => logger.warn("OpenBot could not read the proxy settings. Signal connects directly.")),
-        ),
-        Effect.orElseSucceed(() => "DIRECT"),
-      ),
+    resolveProxy: resolveSessionProxy,
   });
   teardown.push(TEARDOWN_ORDER.signalIngress, "the Signal ingress socket", () =>
     Effect.runPromise(signalIngress.dispose()),
@@ -1075,6 +1087,7 @@ export async function createApplicationServices({
   forwardSpeechModelStatus,
   forwardVoiceServerSettings,
   forwardWorkflowNotice,
+  forwardAccountCreditsChanged,
   prepareForUpdateInstall,
   quitting,
 }: ApplicationServiceContext): Promise<ApplicationServices> {
@@ -1282,6 +1295,8 @@ export async function createApplicationServices({
       profileRefreshing = false;
     }
   };
+  let accountLive: AccountLiveConnection | null = null;
+  const wakeAccountLive = () => accountLive?.wake();
   let profileTimer: ReturnType<typeof setTimeout> | null = null;
   const stopProfileTimer = () => {
     if (profileTimer !== null) clearTimeout(profileTimer);
@@ -1289,20 +1304,25 @@ export async function createApplicationServices({
   };
   const startProfileTimer = () => {
     stopProfileTimer();
-    profileTimer = setTimeout(() => {
-      profileTimer = null;
-      void refreshAccountProfile();
-      if (profileRefreshActive && mainWindow.isFocused()) startProfileTimer();
-    }, jitteredPollDelay(REMOTE_ACCOUNT_CHECK_INTERVAL_MS));
+    profileTimer = setTimeout(
+      () => {
+        profileTimer = null;
+        void refreshAccountProfile();
+        if (profileRefreshActive && mainWindow.isFocused()) startProfileTimer();
+      },
+      jitteredPollDelay(accountLive?.live ? ACCOUNT_LIVE_CHECK_INTERVAL_MS : REMOTE_ACCOUNT_CHECK_INTERVAL_MS),
+    );
     profileTimer.unref();
   };
   if (mainWindow.isFocused()) startProfileTimer();
   mainWindow.on("focus", startProfileTimer);
+  mainWindow.on("focus", wakeAccountLive);
   mainWindow.on("blur", stopProfileTimer);
   teardown.push(TEARDOWN_ORDER.updater, "account profile refresh", () => {
     profileRefreshActive = false;
     stopProfileTimer();
     mainWindow.removeListener("focus", startProfileTimer);
+    mainWindow.removeListener("focus", wakeAccountLive);
     mainWindow.removeListener("blur", stopProfileTimer);
     centralAuth.stopProfileRefresh();
   });
@@ -1730,11 +1750,17 @@ export async function createApplicationServices({
     downloadRoot: providerDownloads,
     refreshProvider: () => service.refreshProvider("hermes"),
   });
+  const processLauncher = process.platform === "win32" ? new ProcessLauncher() : null;
+  if (processLauncher) {
+    setWindowsProcessTreeLauncher(processLauncher.launch);
+    teardown.push(TEARDOWN_ORDER.processLauncher, "the process launcher", () => processLauncher.dispose());
+  }
   const providerRuntimes = new ProviderRuntimeManager({
     isProviderOn: (provider) => !providerUse.off().includes(provider),
     root: providerRuntimesRoot,
     downloadRoot: providerDownloads,
     hermesInstaller,
+    ...(processLauncher ? { launchProcess: processLauncher.launch } : {}),
     updateRuntime: (runtime, install, signal, onWait) => {
       if (isManagedToolRuntime(runtime)) return install().pipe(Effect.asVoid);
       return service
@@ -2137,9 +2163,6 @@ export async function createApplicationServices({
     computerUsePermissionHelp.close();
   });
   const providerTempDirectory = join(app.getPath("userData"), "provider-temp");
-  const processLauncher = process.platform === "win32" ? new ProcessLauncher() : null;
-  if (processLauncher)
-    teardown.push(TEARDOWN_ORDER.processLauncher, "the process launcher", () => processLauncher.dispose());
   performance.mark("openbot:services.computer-use");
   if (process.platform === "win32") await Effect.runPromise(sweepProviderTemp(providerTempDirectory));
   const agentApiKeys = new AgentApiKeys(join(app.getPath("userData"), "agent-api-keys"), vault.items);
@@ -3765,6 +3788,37 @@ export async function createApplicationServices({
       }),
   });
   teardown.push(TEARDOWN_ORDER.host, "the local host", () => runCauseEffect(host.shutdown()));
+  const hostLive = ManagedRuntime.make(
+    HostLiveConnection.layer({
+      apiUrl: () => centralAuth.resolveApiUrl("/"),
+      target: () => {
+        const status = host.getStatus();
+        if (status.phase !== "online" || !status.serverId) return null;
+        const credential = centralAuth.hostSiteCredential(status.serverId);
+        return credential ? { hostId: status.serverId, credential: credential.machineToken } : null;
+      },
+      resolveProxy: resolveSessionProxy,
+      warn: (message) => logger.warn(message),
+    }),
+  );
+  let hostLiveSignedIn = centralAuth.getState().status === "signed_in";
+  const refreshHostLive = (restart: boolean) =>
+    void hostLive.runPromise(HostLiveConnection.use((connection) => connection.refresh(restart)));
+  const hostLiveHostChanged = () => refreshHostLive(false);
+  const hostLiveAuthChanged = (state: CentralAuthState) => {
+    const signedIn = state.status === "signed_in";
+    const restart = signedIn !== hostLiveSignedIn;
+    hostLiveSignedIn = signedIn;
+    refreshHostLive(restart);
+  };
+  host.on("changed", hostLiveHostChanged);
+  centralAuth.on("changed", hostLiveAuthChanged);
+  refreshHostLive(false);
+  teardown.push(TEARDOWN_ORDER.hostLive, "the host live socket", () => {
+    host.off("changed", hostLiveHostChanged);
+    centralAuth.off("changed", hostLiveAuthChanged);
+    return hostLive.dispose();
+  });
   const watchTeamApi = host.watchTeamApi();
   const watchWidgetPush = new WatchWidgetPushService({
     agents: service,
@@ -3993,7 +4047,12 @@ export async function createApplicationServices({
         bridge: teamWebRtcBridge,
         listHosts: () => centralAuth.listRemoteHosts(),
         startSession: (hostId) => centralAuth.startRemoteSession(hostId),
-        issueTicket: (sessionId, clientPublicKey) => centralAuth.issueRemoteSessionTicket(sessionId, clientPublicKey),
+        issueTicket: (sessionId, clientPublicKey) =>
+          (accountLive?.requestTicket(sessionId, clientPublicKey) ?? Effect.succeed(null)).pipe(
+            Effect.flatMap((ticket) =>
+              ticket ? Effect.succeed(ticket) : centralAuth.issueRemoteSessionTicket(sessionId, clientPublicKey),
+            ),
+          ),
         endSession: (sessionId) => centralAuth.endRemoteSession(sessionId),
         createInvite: (hostId, input) => centralAuth.createRemoteInvite(hostId, input),
         listInvites: (hostId) => centralAuth.listRemoteInvites(hostId),
@@ -4018,6 +4077,29 @@ export async function createApplicationServices({
     },
   );
   teamWebRtcBridge.on("accountServersChanged", () => void Effect.runPromise(remoteServers.invalidateDirectory()));
+  const liveConnection = createAccountLiveConnection({
+    apiUrl: () => centralAuth.resolveApiUrl("/"),
+    bearer: () => centralAuth.liveSocketBearer(),
+    refused: (bearer) => centralAuth.liveSocketRefused(bearer),
+    resolveProxy: resolveSessionProxy,
+    changed: (topics) => {
+      if (topics.has("servers")) void Effect.runPromise(remoteServers.invalidateDirectory());
+      if (topics.has("profile")) void refreshAccountProfile();
+      if (topics.has("credits")) forwardAccountCreditsChanged();
+    },
+    presence: (presence) => remoteServers.acceptHostPresence(presence),
+    presenceLost: () => remoteServers.hostPresenceLost(),
+  });
+  accountLive = liveConnection;
+  const accountLiveAuthChanged = (state: CentralAuthState) => liveConnection.authChanged(state);
+  centralAuth.on("changed", accountLiveAuthChanged);
+  liveConnection.authChanged(centralAuth.getState());
+  powerMonitor.on("resume", wakeAccountLive);
+  teardown.push(TEARDOWN_ORDER.remoteServers, "the account live socket", () => {
+    centralAuth.off("changed", accountLiveAuthChanged);
+    powerMonitor.removeListener("resume", wakeAccountLive);
+    liveConnection.stop();
+  });
   teardown.push(TEARDOWN_ORDER.remoteServers, "the remote servers", () => {
     serverClaimWatch.stop();
     return runCauseEffect(remoteServers.stop());
@@ -4371,10 +4453,10 @@ export async function createApplicationServices({
       yield* routineResultRuntime.recover();
     }),
   );
-  const describeRestartReadiness = (): RestartReadiness =>
+  const restartReadinessWith = (agentServiceWork: readonly string[]): RestartReadiness =>
     checkRestartReadiness({
       agentWork: [
-        ...service.workBeforeRestart(),
+        ...agentServiceWork,
         ...(workflowRuntime.working() ? ["routine-run"] : []),
         ...(localServers && localServers.workingAgents().length > 0 ? ["agent-turn"] : []),
       ],
@@ -4383,6 +4465,13 @@ export async function createApplicationServices({
       activeFileTransfers: remoteServers.hasActiveTransfers(),
       updaterBusy: !updater.getStatus().managedByHost && isUpdateBusyPhase(updater.getStatus().phase),
       initializationPending: !agentInitialization.succeeded,
+    });
+  const describeRestartReadiness = (): RestartReadiness => restartReadinessWith(service.workBeforeRestart());
+  const describeStuckSetupRestartWork = (): string[] =>
+    workBlockingStuckSetupRestart({
+      turnRunning: service.hasRunningTurn() || (localServers?.workingAgents().length ?? 0) > 0,
+      agentServiceWork: service.workBeforeRestart(),
+      restartReasons: (agentServiceWork) => restartReadinessWith(agentServiceWork).reasons,
     });
   const hostUpdateCoordinator = new HostUpdateCoordinator({
     uid: typeof process.getuid === "function" ? process.getuid() : 0,
@@ -4669,12 +4758,14 @@ export async function createApplicationServices({
     idleRestart,
     requiredUpdate,
     describeRestartReadiness,
+    describeStuckSetupRestartWork,
     sidebarLayout,
     host,
     remoteDesktop,
     remoteServers,
     localServers,
     centralAuth,
+    accountLive: liveConnection,
     skills,
     hostedSites,
     billing,

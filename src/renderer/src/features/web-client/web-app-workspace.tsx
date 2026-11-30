@@ -13,6 +13,7 @@ import type { MarketplaceListingLink } from "@openbot/contracts/marketplace-link
 import { Dynamic } from "@solidjs/web";
 import type { AddServerResume } from "../servers/AddServerOverlay";
 import type { WebWorkspace } from "./WebWorkspace";
+import type { WebAccountLiveFactory } from "./web-account-live";
 import type { WebAppStart } from "./web-billing";
 import type { WebRuntimeFactory } from "./web-client-context";
 
@@ -33,6 +34,8 @@ export interface WebAppWorkspaceProps {
   onLogout: () => Promise<void>;
   /** Builds the runtime the workspace uses. */
   createRuntime?: WebRuntimeFactory | undefined;
+  /** Keeps the account session and its presence live while the tab is open. */
+  accountLive?: WebAccountLiveFactory | undefined;
   /** The agent template a link named. */
   agentTemplateId: string | null;
   onAgentTemplateClose: () => void;
@@ -76,6 +79,7 @@ export function WebAppWorkspace(props: WebAppWorkspaceProps) {
       accountSessionEnded={props.accountSessionEnded}
       onLogout={props.onLogout}
       createRuntime={props.createRuntime}
+      accountLive={props.accountLive}
       agentTemplateId={props.agentTemplateId}
       onAgentTemplateClose={props.onAgentTemplateClose}
       inviteUrl={props.inviteUrl}
