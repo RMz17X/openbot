@@ -1,25 +1,29 @@
 import { type ChildProcess, type ExecFileException, execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { win32 } from "node:path";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect, Fiber, Schema } from "effect";
+import { Deferred, Effect, Fiber, Schema } from "effect";
 
-/**
- * Stops a process and every process it started, and waits for it to exit. Windows has no process
- * group: a `.cmd` command runs under `cmd.exe`, and a kill of the wrapper leaves the real program
- * running. `taskkill /T` stops the whole tree while the wrapper still holds it.
- */
 class ProcessTreeFailed extends Schema.TaggedError<ProcessTreeFailed>()("ProcessTreeFailed", {
   cause: Schema.Defect(),
 }) {}
 
 const logger = createOpenBotLogger("windows-process-tree");
 
-/** Runs `taskkill /T /F` on a tree. Its error, or null when it stopped each process of the tree. */
+const TASKKILL_PROCESS_NOT_FOUND_EXIT_CODE = 128;
+
+const stoppingTrees = new WeakMap<ChildProcess, Deferred.Deferred<void, ProcessTreeFailed>>();
+
 const taskkillTree = (pid: number) =>
   Effect.tryPromise({
     try: () =>
       new Promise<ExecFileException | null>((resolve) =>
-        execFile("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true }, (error) => resolve(error)),
+        execFile(
+          win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
+          ["/pid", String(pid), "/T", "/F"],
+          { windowsHide: true },
+          (error) => resolve(error),
+        ),
       ),
     catch: (cause) => new ProcessTreeFailed({ cause }),
   });
@@ -27,6 +31,21 @@ const taskkillTree = (pid: number) =>
 export const stopWindowsProcessTree = Effect.fn("WindowsProcessTree.stop")(function* (child: ChildProcess) {
   const pid = child.pid;
   if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  const running = stoppingTrees.get(child);
+  if (running) return yield* Deferred.await(running);
+  const done = Deferred.makeUnsafe<void, ProcessTreeFailed>();
+  stoppingTrees.set(child, done);
+  yield* stopTree(child, pid).pipe(
+    Effect.onExit((exit) =>
+      Effect.andThen(
+        Effect.sync(() => stoppingTrees.delete(child)),
+        Deferred.done(done, exit),
+      ),
+    ),
+  );
+}, Effect.uninterruptible);
+
+const stopTree = Effect.fn("WindowsProcessTree.stopTree")(function* (child: ChildProcess, pid: number) {
   const exited = yield* Effect.forkChild(
     Effect.callback<void>((resume) => {
       const onExit = () => {
@@ -38,11 +57,13 @@ export const stopWindowsProcessTree = Effect.fn("WindowsProcessTree.stop")(funct
     }),
     { startImmediately: true },
   );
-  // A child that exits while `taskkill` walks the tree, or a refused child, makes it fail part-way.
-  // A kill of the wrapper alone then leaves the rest of the tree with no parent, where no later
-  // `taskkill` finds it (#6470). So it runs once more while the wrapper still holds the tree.
   const failure = yield* taskkillTree(pid);
-  if (failure && child.exitCode === null && child.signalCode === null) {
+  if (
+    failure &&
+    failure.code !== TASKKILL_PROCESS_NOT_FOUND_EXIT_CODE &&
+    child.exitCode === null &&
+    child.signalCode === null
+  ) {
     const again = yield* taskkillTree(pid);
     if (again && child.exitCode === null && child.signalCode === null)
       logger.warn("taskkill did not stop a process tree.", { pid, code: again.code ?? null });
@@ -54,7 +75,7 @@ export const stopWindowsProcessTree = Effect.fn("WindowsProcessTree.stop")(funct
     catch: (cause) => new ProcessTreeFailed({ cause }),
   });
   yield* Fiber.join(exited);
-}, Effect.uninterruptible);
+});
 
 /**
  * Traverses Linux /proc/<pid>/task/<pid>/children recursively to discover all descendant PIDs.
@@ -125,7 +146,6 @@ function killPosixProcessTree(rootPid: number, signal: NodeJS.Signals, trackedPi
  * sends SIGTERM to the process and all descendants, then SIGKILL when still running after 2 seconds.
  */
 export const endProcessTree = Effect.fn("ProcessTree.end")(function* (child: ChildProcess) {
-  // A signal exit leaves `exitCode` null, and a failed spawn has no `pid` and may never emit `exit`.
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === "win32") return yield* stopWindowsProcessTree(child);
   const pid = child.pid;

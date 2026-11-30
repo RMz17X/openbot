@@ -4,7 +4,6 @@ import { createEffect, untrack } from "solid-js";
 
 const COUNT_LABEL = /^(\d+)(\D.*)$/;
 
-/** No motion when the user asks for less, or where the page cannot animate an element (jsdom). */
 function motionAllowed(element: HTMLElement): boolean {
   return "animate" in element && !prefersReducedMotion();
 }
@@ -48,7 +47,6 @@ export function SwapLabel(props: {
   from?: string | undefined;
   class?: string;
   motion?: SwapMotion;
-  /** `auto` for a name the user wrote, so it keeps its own direction in a mirrored layout. */
   dir?: "auto";
 }) {
   let box: HTMLSpanElement | undefined;
@@ -71,7 +69,6 @@ export function SwapLabel(props: {
       });
       const leaving = document.createElement("span");
       leaving.className = "ui-swap-leaving";
-      // The old text is only a picture of the change; assistive technology reads the new text once.
       leaving.setAttribute("aria-hidden", "true");
       box.append(leaving);
       if (fromCount && toCount && digits && fromCount[2] === toCount[2]) {

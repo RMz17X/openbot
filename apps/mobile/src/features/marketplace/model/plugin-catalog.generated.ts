@@ -45,13 +45,22 @@ export type MobilePluginAuthFlow =
 
 type MobilePluginServer =
   | { name: string; transport: "http"; url: string; earlierUrls?: string[]; auth?: MobilePluginAuthFlow[] }
-  | { name: string; transport: "stdio"; command: string; args: string[]; auth?: MobilePluginAuthFlow[] };
+  | {
+      name: string;
+      transport: "stdio";
+      command: string;
+      args: string[];
+      env?: Record<string, string>;
+      auth?: MobilePluginAuthFlow[];
+    };
 
 export interface MobilePluginApp {
   id: string;
   name: string;
   description: string;
   server: MobilePluginServer;
+  /** The app drives Apple apps, so it runs only on a host that is a Mac. */
+  needsMac?: true;
 }
 
 export interface MobilePlugin {
@@ -209,7 +218,7 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
       "Obsidian lets agents search, read and write the notes in your vault, so the vault can be their memory. The local server connects to the Local REST API plugin in the Obsidian app on this computer. The plugin's API key is passed to the local server as one environment variable. Keep Obsidian open while agents use it.",
     category: "productivity",
     creatorName: "Obsidian",
-    version: "1.0.0",
+    version: "1.1.0",
     prompts: [
       { id: "prompt-recall", text: "What do my notes say about the decisions on this project?" },
       { id: "prompt-save", text: "Save this decision as a new note in my vault." },
@@ -229,6 +238,7 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "stdio",
           command: "npx",
           args: ["-y", "obsidian-mcp-server@3.7.2"],
+          env: { OBSIDIAN_BASE_URL: "https://127.0.0.1:27124" },
           auth: [
             {
               id: "obsidian-key",
@@ -239,7 +249,7 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
                   id: "token",
                   label: "API key",
                   env: "OBSIDIAN_API_KEY",
-                  hint: 'In Obsidian, open Settings > Local REST API. Copy the API key and turn on "Enable non-encrypted (HTTP) server".',
+                  hint: "In Obsidian, open Settings > Local REST API and copy the API key.",
                 },
               ],
               docsUrl: "https://github.com/coddingtonbear/obsidian-local-rest-api",
@@ -516,6 +526,42 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "mem0",
+    name: "Mem0",
+    tagline: "Memory layer for AI agents",
+    description:
+      "Mem0 gives agents a long-term memory in your Mem0 account. Agents add facts and preferences, search them by meaning, and update or delete them. Other AI tools that you connect to Mem0 share the same memories. To make Mem0 the only memory of an agent, turn off OpenBot memory in the agent's settings. What agents save goes to your Mem0 account.",
+    category: "productivity",
+    creatorName: "Mem0",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-recall", text: "Search Mem0 for what you know about my current projects before we start." },
+      { id: "prompt-save", text: "Add to Mem0 that I prefer short status updates with the open questions first." },
+      {
+        id: "prompt-clean",
+        text: "List my Mem0 memories about the old office and delete the ones that are out of date.",
+      },
+    ],
+    websiteUrl: "https://mem0.ai",
+    privacyPolicyUrl: "https://mem0.ai/privacy",
+    termsUrl: "https://mem0.ai/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-mem0-mcp",
+        name: "Mem0",
+        description:
+          "Add, search, update and delete memories in your Mem0 account over Mem0's MCP server with browser sign-in.",
+        server: {
+          name: "mem0",
+          transport: "http",
+          url: "https://mcp.mem0.ai/mcp/",
+          auth: [{ id: "mem0-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
     slug: "figma",
     name: "Figma",
     tagline: "Designs and prototypes",
@@ -720,6 +766,7 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
         description:
           "Mail, Calendar, Contacts, Reminders, Notes, Messages and Safari, over the local mcp-icloud server. Needs macOS and Automation access.",
         server: { name: "apple-apps", transport: "stdio", command: "npx", args: ["-y", "mcp-icloud@2.1.4"] },
+        needsMac: true,
       },
     ],
   },
@@ -1515,10 +1562,10 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     name: "Omnisend",
     tagline: "Email and SMS marketing",
     description:
-      "Omnisend lets agents read campaign and form reports, find contacts and segments, and create and edit campaigns, automations, email templates, forms and products. Each user signs in to their own Omnisend account through the browser and selects the access level on the consent screen. With write access, agents can also send campaigns and delete data. Select read-only access when agents only need reports.",
+      "Omnisend lets agents read campaign and form reports, find contacts and segments, and create and edit campaigns, automations, email templates, forms and products. Each user connects with an API key from their own Omnisend account. Agents can do what the key allows, which can include sending campaigns and deleting data.",
     category: "automation",
     creatorName: "Omnisend",
-    version: "1.0.0",
+    version: "1.1.0",
     prompts: [
       { id: "prompt-last-campaign", text: "How did last week's campaigns perform compared to the week before?" },
       { id: "prompt-segment", text: "How many contacts are in the VIP segment, and how did it change this month?" },
@@ -1533,12 +1580,28 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
         id: "app-omnisend-mcp",
         name: "Omnisend",
         description:
-          "Campaigns, automations, contacts, segments, forms and reports, over Omnisend's MCP server with browser sign-in.",
+          "Campaigns, automations, contacts, segments, forms and reports, over Omnisend's MCP server with an API key.",
         server: {
           name: "omnisend",
           transport: "http",
           url: "https://mcp.omnisend.com/mcp",
-          auth: [{ id: "omnisend-oauth", kind: "link", label: "Sign in" }],
+          auth: [
+            {
+              id: "omnisend-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "X-Api-Key",
+                  hint: "In Omnisend, open Store settings > API keys and create a key.",
+                },
+              ],
+              docsUrl: "https://app.omnisend.com/integrations/api-keys",
+              docsLabel: "Create a key",
+            },
+          ],
         },
       },
     ],
@@ -3190,6 +3253,62 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     ],
   },
   {
+    slug: "coinmarketcap",
+    name: "CoinMarketCap",
+    tagline: "Crypto market data and news",
+    description:
+      "CoinMarketCap lets agents read crypto prices, market data, technical indicators, on-chain metrics, market sentiment, and crypto news from CoinMarketCap. Each user signs in to their own CoinMarketCap account through the browser, or connects with an API key. A free account includes monthly credits. The tools only read data: they cannot trade or move funds.",
+    category: "data-analytics",
+    creatorName: "CoinMarketCap",
+    version: "1.0.0",
+    prompts: [
+      {
+        id: "prompt-price",
+        text: "What are the current prices of Bitcoin and Ethereum, and how did they change in the last 7 days?",
+      },
+      {
+        id: "prompt-market",
+        text: "Give me a market overview: total market cap, Bitcoin dominance, and the Fear and Greed index.",
+      },
+      { id: "prompt-rsi", text: "Show the 14-day RSI and MACD for Solana, and tell me what they suggest." },
+    ],
+    websiteUrl: "https://coinmarketcap.com",
+    privacyPolicyUrl: "https://coinmarketcap.com/privacy",
+    termsUrl: "https://coinmarketcap.com/terms",
+    featured: false,
+    apps: [
+      {
+        id: "app-coinmarketcap-mcp",
+        name: "CoinMarketCap",
+        description:
+          "Crypto prices, market data, indicators and news, over CoinMarketCap's MCP server with browser sign-in or an API key.",
+        server: {
+          name: "coinmarketcap",
+          transport: "http",
+          url: "https://mcp.coinmarketcap.com/mcp",
+          auth: [
+            { id: "coinmarketcap-oauth", kind: "link", label: "Sign in" },
+            {
+              id: "coinmarketcap-key",
+              kind: "key",
+              label: "API key",
+              fields: [
+                {
+                  id: "api-key",
+                  label: "API key",
+                  header: "X-CMC-MCP-API-KEY",
+                  hint: "In CoinMarketCap, open API > Dashboard > API Keys and copy your key.",
+                },
+              ],
+              docsUrl: "https://coinmarketcap.com/api/dashboard/api-keys/",
+              docsLabel: "Get a key",
+            },
+          ],
+        },
+      },
+    ],
+  },
+  {
     slug: "convex",
     name: "Convex",
     tagline: "Convex app setup guidance",
@@ -3377,6 +3496,39 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://mcp.datadoghq.com/v1/mcp",
           auth: [{ id: "datadog-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
+    slug: "datadog-eu",
+    name: "Datadog EU",
+    tagline: "Monitoring, logs and traces",
+    description:
+      "Datadog EU lets agents search logs, metrics, traces, monitors, dashboards and incidents in the organization of the signed-in account. Each user signs in to their own Datadog account on the EU site (datadoghq.eu) through the browser.",
+    category: "coding",
+    creatorName: "Datadog",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-errors", text: "Which services had the most errors in the last hour?" },
+      { id: "prompt-monitor", text: "Why is the checkout latency monitor alerting?" },
+      { id: "prompt-incident", text: "Summarize the open incidents and their status." },
+    ],
+    websiteUrl: "https://www.datadoghq.com",
+    privacyPolicyUrl: "https://www.datadoghq.com/legal/privacy/",
+    termsUrl: "https://www.datadoghq.com/legal/terms/",
+    featured: false,
+    apps: [
+      {
+        id: "app-datadog-eu-mcp",
+        name: "Datadog EU",
+        description:
+          "Logs, metrics, traces, monitors, and incidents, over Datadog's EU MCP server with browser sign-in.",
+        server: {
+          name: "datadog-eu",
+          transport: "http",
+          url: "https://mcp.datadoghq.eu/v1/mcp",
+          auth: [{ id: "datadog-eu-oauth", kind: "link", label: "Sign in" }],
         },
       },
     ],
@@ -4583,10 +4735,10 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     name: "HighLevel",
     tagline: "CRM and marketing workspace",
     description:
-      "HighLevel lets agents read and update contacts, conversations, opportunities, and calendars in the signed-in HighLevel sub-account. Each user signs in to their own HighLevel account through the browser.",
+      "HighLevel lets agents read and update contacts, conversations, opportunities, and calendars in one HighLevel sub-account. Each user connects with a Private Integration token and the location ID of their own sub-account.",
     category: "productivity",
     creatorName: "HighLevel",
-    version: "1.0.0",
+    version: "1.1.0",
     prompts: [
       { id: "prompt-new-leads", text: "List the contacts that were added this week." },
       { id: "prompt-pipeline", text: "Summarize the opportunities in my sales pipeline by stage." },
@@ -4601,12 +4753,36 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
         id: "app-highlevel-mcp",
         name: "HighLevel",
         description:
-          "Contact, conversation, opportunity, and calendar access, over HighLevel's MCP server with browser sign-in.",
+          "Contact, conversation, opportunity, and calendar access, over HighLevel's MCP server with a Private Integration token.",
         server: {
           name: "highlevel",
           transport: "http",
           url: "https://services.leadconnectorhq.com/mcp",
-          auth: [{ id: "highlevel-oauth", kind: "link", label: "Sign in" }],
+          auth: [
+            {
+              id: "highlevel-key",
+              kind: "key",
+              label: "Private Integration token",
+              fields: [
+                {
+                  id: "token",
+                  label: "Private Integration token",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  placeholder: "pit-…",
+                  hint: "In your HighLevel sub-account, open Settings > Private Integrations and create a token.",
+                },
+                {
+                  id: "location-id",
+                  label: "Location ID",
+                  header: "locationId",
+                  hint: "In your HighLevel sub-account, open Settings > Business Profile and copy the Location ID.",
+                },
+              ],
+              docsUrl: "https://marketplace.gohighlevel.com/docs/Authorization/PrivateIntegrationsToken/index.html",
+              docsLabel: "Create a token",
+            },
+          ],
         },
       },
     ],
@@ -4672,6 +4848,57 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
           transport: "http",
           url: "https://mcp.hostinger.com",
           auth: [{ id: "hostinger-oauth", kind: "link", label: "Sign in" }],
+        },
+      },
+    ],
+  },
+  {
+    slug: "hubspot",
+    name: "HubSpot",
+    tagline: "CRM records, deals and notes",
+    description:
+      "HubSpot lets agents search and read contacts, companies, deals and tickets, and create or update records, associations, notes and tasks. HubSpot's own local server runs with a service key from your HubSpot account. The scopes of the key set what agents can read and change. The server has no delete tools.",
+    category: "productivity",
+    creatorName: "HubSpot",
+    version: "1.0.0",
+    prompts: [
+      { id: "prompt-deals", text: "Summarize my open deals by stage and amount." },
+      { id: "prompt-contact", text: "What do we know about the contacts at this company?" },
+      { id: "prompt-note", text: "Add a note about today's call to this contact in HubSpot." },
+    ],
+    websiteUrl: "https://www.hubspot.com",
+    privacyPolicyUrl: "https://legal.hubspot.com/privacy-policy",
+    termsUrl: "https://legal.hubspot.com/terms-of-service",
+    featured: false,
+    apps: [
+      {
+        id: "app-hubspot-mcp",
+        name: "HubSpot",
+        description:
+          "CRM search, record and association updates, notes and tasks, over HubSpot's local MCP server with a service key.",
+        server: {
+          name: "hubspot",
+          transport: "stdio",
+          command: "npx",
+          args: ["-y", "@hubspot/mcp-server@0.4.0"],
+          auth: [
+            {
+              id: "hubspot-key",
+              kind: "key",
+              label: "Service key",
+              fields: [
+                {
+                  id: "token",
+                  label: "Service key",
+                  env: "PRIVATE_APP_ACCESS_TOKEN",
+                  hint: "In HubSpot, open Development > Keys > Service keys, create a key with the CRM scopes you need, and copy it. A private app access token also works.",
+                },
+              ],
+              docsUrl:
+                "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/account-service-keys",
+              docsLabel: "Create a key",
+            },
+          ],
         },
       },
     ],
@@ -7623,10 +7850,10 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
     name: "Tessie",
     tagline: "Tesla vehicle data",
     description:
-      "Tessie lets agents read the state of the user's Tesla vehicles, such as battery, charging, location, and drive history, and send vehicle commands that the account allows. Each user signs in to their own Tessie account through the browser.",
+      "Tessie lets agents read the state of the user's Tesla vehicles, such as battery, charging, location, and drive history, and send vehicle commands that the account allows. Each user connects with an access token from their own Tessie account. The token can control the vehicles, so give it only to agents that you trust.",
     category: "other",
     creatorName: "Tessie",
-    version: "1.0.0",
+    version: "1.1.0",
     prompts: [
       { id: "prompt-battery", text: "What is my car's battery level and range right now?" },
       { id: "prompt-drives", text: "Summarize my drives from last week, with distance and energy used." },
@@ -7641,12 +7868,29 @@ export const MOBILE_PLUGINS: readonly MobilePlugin[] = [
         id: "app-tessie-mcp",
         name: "Tessie",
         description:
-          "Vehicle state, drive history, and vehicle commands, over Tessie's MCP server with browser sign-in.",
+          "Vehicle state, drive history, and vehicle commands, over Tessie's MCP server with an access token.",
         server: {
           name: "tessie",
           transport: "http",
           url: "https://mcp.tessie.com",
-          auth: [{ id: "tessie-oauth", kind: "link", label: "Sign in" }],
+          auth: [
+            {
+              id: "tessie-key",
+              kind: "key",
+              label: "Access token",
+              fields: [
+                {
+                  id: "token",
+                  label: "Access token",
+                  header: "Authorization",
+                  prefix: "Bearer ",
+                  hint: "In Tessie, open Settings > Developer and create an access token.",
+                },
+              ],
+              docsUrl: "https://dash.tessie.com/settings/developer",
+              docsLabel: "Create a token",
+            },
+          ],
         },
       },
     ],

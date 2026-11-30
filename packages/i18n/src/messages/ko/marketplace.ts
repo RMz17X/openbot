@@ -82,7 +82,10 @@ export const messages = {
   "marketplace.app.attention": "확인 필요",
   "marketplace.app.partialTitle": "{name}이(가) 완료되지 않았어요",
   "marketplace.app.partialDescription": "일부 앱 또는 스킬이 설치되지 않았어요. 다시 연결하면 설치돼요.",
+  "marketplace.app.pausedTitle": "{name}이(가) 꺼져 있어요",
+  "marketplace.app.pausedDescription": "에이전트가 {name}의 도구를 받지 못해요. 다시 연결하면 켜져요.",
   "marketplace.app.notConnected": "연결 안 됨",
+  "marketplace.app.paused": "일시 중지됨",
   "marketplace.app.custom": "MCP 서버",
   "marketplace.app.githubTagline": "저장소, 이슈, 풀 리퀘스트",
   "marketplace.app.onePasswordTagline": "공유한 로그인 정보로 사이트에 로그인",
@@ -92,6 +95,48 @@ export const messages = {
   "marketplace.app.whatsappTagline": "WhatsApp의 내 채팅 및 허용한 사람",
   "marketplace.app.bitwardenTagline": "공유 폴더의 로그인 정보로 사이트에 로그인",
   "marketplace.app.protonPassTagline": "공유 보관함의 로그인 정보로 사이트에 로그인",
+  "marketplace.xApp.title": "X",
+  "marketplace.xApp.tagline": "X에서 @openbot_을 멘션해 게시물에 답글을 달면 에이전트가 작업합니다",
+  "marketplace.xApp.description":
+    "X는 이 서버에 에이전트 하나를 추가하며, 이 에이전트의 이름도 X입니다. X에서 아무 게시물에나 답글을 달고 @openbot_을 멘션해 원하는 작업을 적으세요. 요약, 번역, 답글 초안 작성, 메모 저장, 리마인더 설정을 할 수 있습니다. Chrome용 OpenBot 확장 프로그램이 게시물을 읽어 X 에이전트에 보내고, 내 답글은 평소처럼 X에 게시됩니다. 응답은 OpenBot의 X 채팅에서 기다립니다. X 에이전트는 X에서 게시, 좋아요, 팔로우, 메시지 전송을 하지 않습니다.",
+  "marketplace.xApp.developer": "OpenBot",
+  "marketplace.xApp.notSetUp": "설정 안 됨",
+  "marketplace.xApp.setUp": "설정",
+  "marketplace.xApp.howTitle": "작동 방식",
+  "marketplace.xApp.howReplyTitle": "X에서 답글 달기.",
+  "marketplace.xApp.howReply":
+    "아무 게시물에나 답글을 달고 @openbot_을 멘션해 원하는 작업을 적으세요. 예: “@openbot_ 이거 요약해 줘”.",
+  "marketplace.xApp.howSendTitle": "확장 프로그램이 보냅니다.",
+  "marketplace.xApp.howSend":
+    "Chrome용 OpenBot이 게시물과 그 위의 게시물을 읽어 X 에이전트에 보냅니다. 내 답글은 평소처럼 X에 게시됩니다.",
+  "marketplace.xApp.howWorkTitle": "X가 작업합니다.",
+  "marketplace.xApp.howWork": "응답은 OpenBot의 X 채팅에서 기다립니다. X에는 OpenBot의 내용이 표시되지 않습니다.",
+  "marketplace.xApp.agentTitle": "에이전트",
+  "marketplace.xApp.agentDescription": "X는 X에서 보낸 각 게시물에 자체 채팅에서 답합니다.",
+  "marketplace.xApp.extensionTitle": "Chrome에서",
+  "marketplace.xApp.extensionDescription": "X는 Chrome용 OpenBot 확장 프로그램을 통해서만 작동합니다.",
+  "marketplace.xApp.extensionName": "Chrome용 OpenBot",
+  "marketplace.xApp.extensionNote":
+    "사이드 패널을 열고 이 서버에 로그인하세요. @openbot_으로 답글을 달 때만 게시물을 읽습니다.",
+  "marketplace.xApp.getExtension": "확장 프로그램 받기",
+  "marketplace.xApp.stepExtension": "확장 프로그램",
+  "marketplace.xApp.stepAgent": "에이전트",
+  "marketplace.xApp.next": "다음",
+  "marketplace.xApp.extensionStepTitle": "Chrome에 OpenBot 추가",
+  "marketplace.xApp.extensionStepDescription":
+    "확장 프로그램은 @openbot_으로 답글을 달 때 X의 게시물을 읽어 이 서버로 보냅니다.",
+  "marketplace.xApp.extensionStepStore": "Chrome Web Store에서 OpenBot 페이지 열기",
+  "marketplace.xApp.extensionStepAdd": "“Chrome에 추가” 클릭",
+  "marketplace.xApp.extensionStepSignIn": "OpenBot 사이드 패널을 열고 이 서버에 로그인",
+  "marketplace.xApp.agentStepTitle": "X 에이전트 추가",
+  "marketplace.xApp.agentStepDescription": "X는 X에서 보낸 게시물을 받습니다. OpenBot이 이 서버에 추가합니다.",
+  "marketplace.xApp.agentDoesReceive": "X에서 @openbot_으로 답글을 단 모든 게시물을 받습니다",
+  "marketplace.xApp.agentDoesWork": "요약, 번역, 답글 초안 작성, 메모 저장, 리마인더 설정",
+  "marketplace.xApp.agentDoesNoPost": "X에 게시하지 않습니다. 응답은 채팅에서 기다립니다",
+  "marketplace.xApp.addAgent": "에이전트 추가",
+  "marketplace.xApp.doneTitle": "X 준비 완료",
+  "marketplace.xApp.doneDescription":
+    "X에서 게시물에 답글을 달고 @openbot_을 멘션하세요. 응답은 X 채팅에서 기다립니다.",
   "marketplace.app.onePasswordCategory": "로그인 및 자격 증명 관리",
   "marketplace.app.yourApps": "내 앱",
   "marketplace.app.addCustom": "사용자 지정 추가",
@@ -128,6 +173,7 @@ export const messages = {
     "{host}의 OpenBot 버전이 오래되어 앱을 연결할 수 없습니다. {host}의 OpenBot을 업데이트하거나 소유자에게 업데이트를 요청하세요.",
   "marketplace.app.blocked.member":
     "{host}에서는 소유자나 관리자만 앱을 연결할 수 있습니다. 이들에게 {name} 연결을 요청하거나, 멤버도 앱을 연결할 수 있도록 {host}의 OpenBot 업데이트를 요청하세요.",
+  "marketplace.app.blocked.mac": "{name}은(는) OpenBot을 실행하는 Mac에서만 작동합니다.",
   "marketplace.app.connectAgain": "다시 연결",
   "marketplace.app.automation.askOnInstall": "설치할 때 macOS에 접근 요청",
   "marketplace.app.automation.title": "Apple 앱 접근",
@@ -363,8 +409,7 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.recall": "이 프로젝트의 결정 사항에 대해 내 노트에는 뭐라고 적혀 있어?",
   "marketplace.plugin.obsidian.prompt.save": "이 결정을 내 보관함에 새 노트로 저장해 줘.",
   "marketplace.plugin.obsidian.prompt.log": "오늘 한 작업 요약을 내 작업 로그 노트에 추가해 줘.",
-  "marketplace.plugin.obsidian.hint.apiKey":
-    'Obsidian에서 Settings > Local REST API를 여세요. API 키를 복사하고 "Enable non-encrypted (HTTP) server"를 켜세요.',
+  "marketplace.plugin.obsidian.hint.apiKey": "Obsidian에서 Settings > Local REST API를 열고 API 키를 복사하세요.",
   "marketplace.plugin.resend.tagline": "트랜잭션 이메일",
   "marketplace.plugin.resend.description":
     "Resend를 사용하면 에이전트가 API 하나로 트랜잭션 이메일을 보내고 전송 상태를 확인할 수 있어요. Resend 대시보드의 API 키는 환경 변수 하나로 로컬 서버에 전달돼요.",
@@ -374,13 +419,14 @@ export const messages = {
   "marketplace.plugin.resend.prompt.template": "새 플로우에 맞는 비밀번호 재설정 이메일 초안을 작성해 줘.",
   "marketplace.plugin.omnisend.tagline": "이메일 및 SMS 마케팅",
   "marketplace.plugin.omnisend.description":
-    "Omnisend를 사용하면 에이전트가 캠페인과 양식 보고서를 읽고, 연락처와 세그먼트를 찾고, 캠페인, 자동화, 이메일 템플릿, 양식, 상품을 만들고 수정할 수 있습니다. 각 사용자는 브라우저에서 자신의 Omnisend 계정에 로그인하고 동의 화면에서 액세스 수준을 선택합니다. 쓰기 액세스가 있으면 에이전트가 캠페인을 보내고 데이터를 삭제할 수도 있습니다. 에이전트에게 보고서만 필요하면 읽기 전용 액세스를 선택하세요.",
+    "Omnisend를 사용하면 에이전트가 캠페인과 양식 보고서를 읽고, 연락처와 세그먼트를 찾고, 캠페인, 자동화, 이메일 템플릿, 양식, 상품을 만들고 수정할 수 있습니다. 각 사용자는 자신의 Omnisend 계정에서 받은 API 키로 연결합니다. 에이전트는 키가 허용하는 작업을 할 수 있으며, 여기에는 캠페인 발송과 데이터 삭제가 포함될 수 있습니다.",
   "marketplace.plugin.omnisend.app":
-    "캠페인, 자동화, 연락처, 세그먼트, 양식, 보고서. 브라우저 로그인으로 Omnisend MCP 서버를 통해 사용합니다.",
+    "캠페인, 자동화, 연락처, 세그먼트, 양식, 보고서. API 키로 Omnisend MCP 서버를 통해 사용합니다.",
   "marketplace.plugin.omnisend.prompt.lastCampaign": "지난주 캠페인 성과는 그 전 주와 비교해 어땠어?",
   "marketplace.plugin.omnisend.prompt.segment": "VIP 세그먼트에 연락처가 몇 개 있고, 이번 달에 어떻게 바뀌었어?",
   "marketplace.plugin.omnisend.prompt.draftCampaign": "새 컬렉션용 캠페인 초안을 작성해 줘. 단, 보내지는 마.",
   "marketplace.plugin.postiz.tagline": "소셜 미디어 예약",
+  "marketplace.plugin.omnisend.hint.apiKey": "Omnisend에서 Store settings > API keys를 열고 키를 만드세요.",
   "marketplace.plugin.postiz.description":
     "Postiz를 사용하면 에이전트가 소셜 미디어 채널을 나열하고 X, LinkedIn, Instagram, TikTok 등 30개 이상의 네트워크에서 게시물 초안 작성, 예약, 게시를 할 수 있습니다. 미디어를 업로드하고 AI 이미지와 동영상을 만들 수도 있습니다. 브라우저에서 Postiz 계정에 로그인하거나 Postiz의 Settings › Developers에서 API 키를 붙여 넣으세요. 모든 Postiz 클라우드 요금제에 API 액세스가 포함됩니다. 에이전트가 게시물을 바로 게시할 수 있으므로 승인하기 전에 각 게시물을 검토하세요.",
   "marketplace.plugin.postiz.app":
@@ -598,6 +644,7 @@ export const messages = {
   "marketplace.error.installOnHost":
     "이 에이전트를 실행하는 컴퓨터에 {name}을(를) 설치해 주세요. 앱에 브라우저 로그인이 필요해요.",
   "marketplace.error.appInvalid": "{name}을(를) 추가할 수 없어요: {reason}",
+  "marketplace.error.appNotConnected": "{name}을(를) 연결할 수 없어요: {reason}",
   "marketplace.error.uninstallNoServer": "플러그인을 제거하려면 로컬 서버를 선택해 주세요.",
   "marketplace.error.uninstallPartial": "{name}의 일부를 제거하지 못했어요. {failures}",
   "marketplace.error.actionFailed": "마켓플레이스 작업을 완료할 수 없어요. 다시 시도해 주세요.",

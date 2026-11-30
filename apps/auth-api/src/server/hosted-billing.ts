@@ -1,8 +1,10 @@
 import { Effect } from "effect";
 import { createAccountAnalytics } from "./account-analytics";
-import { purchaseAlertText } from "./billing-purchase";
+import { BillingOss } from "./billing-oss";
+import { creditPurchaseAlertText, purchaseAlertText } from "./billing-purchase";
 import { BillingSales } from "./billing-sales";
 import { BillingService } from "./billing-service";
+import { vatAlertText } from "./billing-tax";
 import {
   createLicenseEmailDelivery,
   createWelcomeEmailDelivery,
@@ -20,6 +22,7 @@ import { parseLicenseTrialEnd } from "./license-service";
 import type { RemoteFailure } from "./remote-control-plane";
 import type { SmtpFailure } from "./smtp-email-delivery";
 import type { WorkerBindings } from "./types";
+import { ViesClient } from "./vies-client";
 
 export type HostedBillingBindings = HostedServerBindings &
   EmailDeliveryBindings &
@@ -28,31 +31,24 @@ export type HostedBillingBindings = HostedServerBindings &
       WorkerBindings,
       | "STRIPE_SECRET_KEY"
       | "STRIPE_WEBHOOK_SECRET"
+      | "VIES_REQUESTER_VAT_ID"
       | "LICENSE_TRIAL_END"
+      | "BILLING_COUNTRY_REQUIRED"
       | "OPENPANEL_CLIENT_ID"
       | "OPENPANEL_CLIENT_SECRET"
     >
   >;
 
-/**
- * Billing and hosted servers, linked in both directions: a server starts a Checkout, and a stored
- * subscription starts or stops its server. Billing is null when the deployment has no Stripe key.
- */
 export function createHostedBilling(
   bindings: HostedBillingBindings,
   options: Pick<HostedServerServiceOptions, "removeHost" | "developerKey"> & {
-    /** Tells the members of a host that its plan, and so its member limit, can be different. */
     planChanged: (hostId: string) => Effect.Effect<void, RemoteFailure>;
-    /** Tells the members of an account's servers that its license, and so their member limit, can be different. */
     licenseChanged: (userId: string) => Effect.Effect<void, RemoteFailure>;
-    /** Keeps the Worker alive until an analytics send or a server start command ends (`waitUntil`). */
     schedule: (work: Effect.Effect<void>) => void;
-    /** The network of Stripe, boat, OpenPanel and the operator webhook. A test gives its own. */
     fetch?: (input: string, init: RequestInit) => Promise<Response>;
   },
 ): { billing: BillingService | null; hosting: HostedServerService } {
   const send = options.fetch ?? ((input, init) => fetch(input, init));
-  // The operator webhook of the pool alerts also gets each new subscription (docs/hosted-servers.md#pool-alerts).
   const operatorAlert = createHostedPoolAlert(bindings.HOSTED_POOL_ALERT_WEBHOOK_URL, send);
   const analytics = createAccountAnalytics({
     clientId: bindings.OPENPANEL_CLIENT_ID,
@@ -77,6 +73,7 @@ export function createHostedBilling(
         secretKey,
         webhookSecret: bindings.STRIPE_WEBHOOK_SECRET?.trim() || null,
         licenseTrialEnd: parseLicenseTrialEnd(bindings.LICENSE_TRIAL_END),
+        countryRequired: bindings.BILLING_COUNTRY_REQUIRED?.trim() === "true",
         fetch: send,
         analytics,
         ...(sales ? { sales } : {}),
@@ -92,11 +89,25 @@ export function createHostedBilling(
               message,
             ),
           ),
+        vies: new ViesClient(send, bindings.VIES_REQUESTER_VAT_ID?.trim() || null),
+        oss: new BillingOss({
+          database: bindings.DB,
+          fetch: send,
+          alert: (text) => {
+            if (operatorAlert) options.schedule(operatorAlert(vatAlertText(text)));
+          },
+        }),
         ...(operatorAlert
-          ? { onPurchase: (purchase) => options.schedule(operatorAlert(purchaseAlertText(purchase))) }
+          ? {
+              onPurchase: (purchase) => options.schedule(operatorAlert(purchaseAlertText(purchase))),
+              onCreditPurchase: (purchase) => options.schedule(operatorAlert(creditPurchaseAlertText(purchase))),
+              onVatMismatch: (text) => options.schedule(operatorAlert(vatAlertText(text))),
+            }
           : {}),
         onSubscriptionSynced: (sync) =>
           hosting.onSubscriptionSynced(sync).pipe(Effect.andThen(() => options.planChanged(sync.serverId))),
+        onServerRefunded: (refund) => hosting.deleteForRefund(refund),
+        onCustomServerChanged: options.planChanged,
         onLicenseChanged: options.licenseChanged,
       })
     : null;
@@ -111,10 +122,6 @@ export function createHostedBilling(
   return { billing, hosting };
 }
 
-/**
- * A deployment without SMTP sends no billing email. A failed send is not sent again. Each result logs
- * one line with no address.
- */
 function sendBillingEmail<Message>(
   name: "welcome email" | `license email ${LicenseEmailInput["kind"]}`,
   createDelivery: () => { send(message: Message): Effect.Effect<void, EmailDeliveryError | SmtpFailure> } | null,

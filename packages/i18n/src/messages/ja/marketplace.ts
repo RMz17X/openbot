@@ -90,7 +90,10 @@ export const messages = {
   "marketplace.app.partialTitle": "{name} は完了していません",
   "marketplace.app.partialDescription":
     "一部のアプリまたはスキルがインストールされていません。再接続するとインストールされます。",
+  "marketplace.app.pausedTitle": "{name} はオフです",
+  "marketplace.app.pausedDescription": "エージェントは {name} のツールを使えません。再接続するとオンになります。",
   "marketplace.app.notConnected": "未接続",
+  "marketplace.app.paused": "一時停止中",
   "marketplace.app.custom": "MCP サーバー",
   "marketplace.app.githubTagline": "リポジトリ、Issue、プルリクエスト",
   "marketplace.app.onePasswordTagline": "共有したログイン情報でサイトにサインイン",
@@ -100,6 +103,48 @@ export const messages = {
   "marketplace.app.whatsappTagline": "WhatsApp の自分のチャットと、許可した人",
   "marketplace.app.bitwardenTagline": "共有フォルダーのログイン情報でサイトにサインイン",
   "marketplace.app.protonPassTagline": "共有保管庫のログイン情報でサイトにサインイン",
+  "marketplace.xApp.title": "X",
+  "marketplace.xApp.tagline": "X のポストに @openbot_ を付けて返信すると、エージェントが作業します",
+  "marketplace.xApp.description":
+    "X は、同じく X という名前のエージェントを 1 つこのサーバーに追加します。X で任意のポストに返信し、@openbot_ をメンションして依頼内容を書きます。要約、翻訳、返信の下書き、メモの保存、リマインダーの設定ができます。Chrome 用 OpenBot 拡張機能がポストを読み取って X エージェントに送り、あなたの返信はいつもどおり X に投稿されます。回答は OpenBot の X チャットに届きます。X エージェントが X で投稿、いいね、フォロー、メッセージ送信をすることはありません。",
+  "marketplace.xApp.developer": "OpenBot",
+  "marketplace.xApp.notSetUp": "未設定",
+  "marketplace.xApp.setUp": "設定",
+  "marketplace.xApp.howTitle": "仕組み",
+  "marketplace.xApp.howReplyTitle": "X で返信。",
+  "marketplace.xApp.howReply":
+    "任意のポストに返信し、@openbot_ をメンションして依頼内容を書きます。例:「@openbot_ これを要約して」",
+  "marketplace.xApp.howSendTitle": "拡張機能が送信。",
+  "marketplace.xApp.howSend":
+    "Chrome 用 OpenBot がポストとその上のポストを読み取り、X エージェントに送ります。あなたの返信はいつもどおり X に投稿されます。",
+  "marketplace.xApp.howWorkTitle": "X が作業。",
+  "marketplace.xApp.howWork": "回答は OpenBot の X チャットに届きます。X には OpenBot から何も表示されません。",
+  "marketplace.xApp.agentTitle": "エージェント",
+  "marketplace.xApp.agentDescription": "X は、X から送られた各ポストに専用のチャットで回答します。",
+  "marketplace.xApp.extensionTitle": "Chrome で",
+  "marketplace.xApp.extensionDescription": "X は Chrome 用 OpenBot 拡張機能でのみ動作します。",
+  "marketplace.xApp.extensionName": "Chrome 用 OpenBot",
+  "marketplace.xApp.extensionNote":
+    "サイドパネルを開き、このサーバーにサインインします。@openbot_ で返信したときだけポストを読み取ります。",
+  "marketplace.xApp.getExtension": "拡張機能を入手",
+  "marketplace.xApp.stepExtension": "拡張機能",
+  "marketplace.xApp.stepAgent": "エージェント",
+  "marketplace.xApp.next": "次へ",
+  "marketplace.xApp.extensionStepTitle": "OpenBot を Chrome に追加",
+  "marketplace.xApp.extensionStepDescription":
+    "拡張機能は、@openbot_ で返信したときに X のポストを読み取り、このサーバーに送ります。",
+  "marketplace.xApp.extensionStepStore": "Chrome Web Store で OpenBot のページを開く",
+  "marketplace.xApp.extensionStepAdd": "「Chrome に追加」をクリック",
+  "marketplace.xApp.extensionStepSignIn": "OpenBot のサイドパネルを開き、このサーバーにサインイン",
+  "marketplace.xApp.agentStepTitle": "X エージェントを追加",
+  "marketplace.xApp.agentStepDescription":
+    "X は、X から送ったポストを受け取ります。OpenBot がこのサーバーに追加します。",
+  "marketplace.xApp.agentDoesReceive": "X で @openbot_ を付けて返信したポストをすべて受け取ります",
+  "marketplace.xApp.agentDoesWork": "要約、翻訳、返信の下書き、メモの保存、リマインダーの設定",
+  "marketplace.xApp.agentDoesNoPost": "X には投稿しません。回答はチャットに届きます",
+  "marketplace.xApp.addAgent": "エージェントを追加",
+  "marketplace.xApp.doneTitle": "X の準備ができました",
+  "marketplace.xApp.doneDescription": "X でポストに返信し、@openbot_ をメンションします。回答は X チャットに届きます。",
   "marketplace.app.onePasswordCategory": "ログインと認証情報の管理",
   "marketplace.app.yourApps": "あなたのアプリ",
   "marketplace.app.addCustom": "カスタムを追加",
@@ -136,6 +181,7 @@ export const messages = {
     "{host} の OpenBot は古いバージョンのため、アプリを接続できません。{host} の OpenBot をアップデートするか、オーナーにアップデートを依頼してください。",
   "marketplace.app.blocked.member":
     "{host} でアプリを接続できるのはオーナーまたは管理者だけです。{name} の接続か、メンバーもアプリを接続できるよう {host} の OpenBot のアップデートを依頼してください。",
+  "marketplace.app.blocked.mac": "{name} は OpenBot を実行している Mac でのみ動作します。",
   "marketplace.app.connectAgain": "もう一度接続",
   "marketplace.app.automation.askOnInstall": "インストール時に macOS にアクセスを求める",
   "marketplace.app.automation.title": "Apple アプリへのアクセス",
@@ -400,7 +446,7 @@ export const messages = {
   "marketplace.plugin.obsidian.prompt.save": "この決定を保管庫に新しいノートとして保存してください。",
   "marketplace.plugin.obsidian.prompt.log": "今日の作業のまとめを「作業ログ」ノートに追加してください。",
   "marketplace.plugin.obsidian.hint.apiKey":
-    'Obsidian で Settings > Local REST API を開きます。API キーをコピーし、"Enable non-encrypted (HTTP) server" をオンにしてください。',
+    "Obsidian で Settings > Local REST API を開き、API キーをコピーしてください。",
   "marketplace.plugin.resend.tagline": "トランザクションメール",
   "marketplace.plugin.resend.description":
     "Resend を使うと、エージェントは 1 つの API でトランザクションメールを送信し、配信を確認できます。Resend ダッシュボードの API キーは、1 つの環境変数としてローカルサーバーに渡されます。",
@@ -411,14 +457,15 @@ export const messages = {
   "marketplace.plugin.resend.prompt.template": "新しいフロー用のパスワードリセットメールの下書きを作成してください。",
   "marketplace.plugin.omnisend.tagline": "メールとSMSのマーケティング",
   "marketplace.plugin.omnisend.description":
-    "Omnisend を使うと、エージェントはキャンペーンとフォームのレポートを読み、連絡先とセグメントを探し、キャンペーン、オートメーション、メールテンプレート、フォーム、商品を作成・編集できます。各ユーザーはブラウザで自分の Omnisend アカウントにサインインし、同意画面でアクセスレベルを選びます。書き込みアクセスがあると、エージェントはキャンペーンの送信やデータの削除もできます。レポートだけが必要な場合は読み取り専用アクセスを選んでください。",
+    "Omnisend を使うと、エージェントはキャンペーンとフォームのレポートを読み、連絡先とセグメントを探し、キャンペーン、オートメーション、メールテンプレート、フォーム、商品を作成・編集できます。各ユーザーは自分の Omnisend アカウントの API キーで接続します。エージェントはキーが許可する操作ができ、キャンペーンの送信やデータの削除も含まれる場合があります。",
   "marketplace.plugin.omnisend.app":
-    "キャンペーン、オートメーション、連絡先、セグメント、フォーム、レポート。ブラウザでサインインし、Omnisend の MCP サーバー経由で使います。",
+    "キャンペーン、オートメーション、連絡先、セグメント、フォーム、レポート。API キーを使い、Omnisend の MCP サーバー経由で使います。",
   "marketplace.plugin.omnisend.prompt.lastCampaign": "先週のキャンペーンの成果は、その前の週と比べてどうでしたか?",
   "marketplace.plugin.omnisend.prompt.segment": "VIP セグメントには何件の連絡先があり、今月どう変わりましたか?",
   "marketplace.plugin.omnisend.prompt.draftCampaign":
     "新しいコレクション用のキャンペーンの下書きを作成してください。ただし送信はしないでください。",
   "marketplace.plugin.postiz.tagline": "SNS投稿の予約",
+  "marketplace.plugin.omnisend.hint.apiKey": "Omnisend で Store settings > API keys を開き、キーを作成してください。",
   "marketplace.plugin.postiz.description":
     "Postiz を使うと、エージェントが SNS チャンネルを一覧表示し、X、LinkedIn、Instagram、TikTok など 30 以上のネットワークで投稿の下書き、予約、公開を行えます。メディアのアップロードや AI による画像と動画の作成もできます。ブラウザで Postiz アカウントにサインインするか、Postiz の Settings › Developers にある API キーを貼り付けてください。Postiz のすべてのクラウドプランに API アクセスが含まれます。エージェントは投稿をすぐに公開できるため、承認する前に各投稿を確認してください。",
   "marketplace.plugin.postiz.app":
@@ -654,6 +701,7 @@ export const messages = {
   "marketplace.error.installOnHost":
     "{name} は、これらのエージェントを実行するコンピューターにインストールしてください。そのアプリはブラウザーでのサインインが必要です。",
   "marketplace.error.appInvalid": "{name} を追加できません: {reason}",
+  "marketplace.error.appNotConnected": "{name} に接続できません: {reason}",
   "marketplace.error.uninstallNoServer": "プラグインをアンインストールするローカルサーバーを選択してください。",
   "marketplace.error.uninstallPartial": "{name} の一部を削除できませんでした。{failures}",
   "marketplace.error.actionFailed": "マーケットプレイスの操作を完了できませんでした。もう一度お試しください。",

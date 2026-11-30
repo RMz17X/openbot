@@ -1,8 +1,10 @@
 import { type FirstTouch, readFirstTouch } from "@openbot/contracts/first-touch";
 import { type AppVariant, type CentralAuthState, type CentralAuthUser, isAvatarColor } from "@openbot/contracts/ipc";
+import { forgetReferralCode, readReferralCode } from "@openbot/contracts/referral";
 import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import { formatLocale, resolveLocale } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
+import { accountBookmarkHeaders, rememberAccountBookmark } from "@openbot/team-client/account-bookmark";
 import { markRemoteSync } from "@openbot/team-client/sync-profile";
 import { classifyFailure } from "@openbot/telemetry";
 import { NotificationObserver, Toaster, toast } from "@openbot/ui";
@@ -10,7 +12,7 @@ import { AccountLogin } from "@openbot/ui/features/account/AccountLogin";
 import { AppLoadingScreen } from "@openbot/ui/features/account/AppLoadingScreen";
 import { DirectLogin } from "@openbot/ui/features/account/DirectLogin";
 import { currentText } from "@openbot/ui/text";
-import { createEffect, createSignal, createStore, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, createStore, flush, onSettled, Show } from "solid-js";
 import {
   configureWebReports,
   reportNotification,
@@ -22,11 +24,19 @@ import {
   webReportsEnabled,
 } from "../../error-reports";
 import { StaticI18nProvider } from "../../i18n-context";
+import { startupLoadingScene } from "../../startup-animation-preference";
+import { clearStoredQueueEdit, clearStoredThreadQueueEdit } from "../conversation/composer-draft";
+import { clearStoredComposerDrafts } from "../conversation/composer-draft-storage";
+import { clearStorageUsageCache } from "../files/storage-usage";
 import { AnalyticsConsentRow, ConsentNotice } from "../onboarding/AnalyticsConsent";
 import { createOnboardingTeam, onboardingSessionSeed } from "../onboarding/onboarding-avatars";
 import { deleteRemoteWorkspaceFrames } from "../servers/remote-workspace-frame";
+import { WindowBackdropBubbles } from "../window/backdrop-bubbles";
+import { keepCachedWorkflows } from "../workflows/workflow-cache";
+import { WebExtensionConnect } from "./WebExtensionConnect";
 import { WebLanguageStep } from "./WebLanguageStep";
 import { phoneAppScreenWanted, WebPhoneAppScreen } from "./WebPhoneAppScreen";
+import { WebSlowLoadNotice } from "./WebSlowLoadNotice";
 import type { WebWorkspace } from "./WebWorkspace";
 import { createWebAccountCalls } from "./web-account";
 import { deleteSavedAgentPictures } from "./web-agent-pictures";
@@ -43,14 +53,16 @@ import {
 } from "./web-app-links";
 import { WebAppWorkspace } from "./web-app-workspace";
 import { createWebAppearancePreference } from "./web-appearance-preference";
+import { syncWebChatBackground } from "./web-chat-background";
 import type { WebRuntimeFactory } from "./web-client-context";
 import { DIRECT_HOST_USERNAME, readDirectSession, signInDirect, signOutDirect } from "./web-direct-session";
+import { extensionReturnUrl, forgetExtensionConnect, takeExtensionConnect } from "./web-extension-connect";
+import { deleteCachedWebHosts } from "./web-host-cache";
 import { takeHostingReturn } from "./web-hosted-servers";
 import { InsecureContextNoticeWhen } from "./web-insecure-context-notice";
 import { createWebLanguagePreference } from "./web-language-preference";
 import { missingSecureApi } from "./web-secure-context";
 
-// The site loads this before it mounts `WebApp` (`apps/auth-api/src/routes/app.lazy.tsx`).
 export { loadSavedLanguage } from "./web-language-preference";
 
 /**
@@ -68,6 +80,22 @@ const useDirect = import.meta.env.VITE_OPENBOT_DIRECT_HOST === "1";
  * tried again on the next check.
  */
 let workspaceImport: Promise<typeof WebWorkspace> | null = null;
+function accountRequestUrl(input: RequestInfo | URL): URL {
+  return new URL(input instanceof Request ? input.url : input, window.location.origin);
+}
+
+function withAccountBookmark(
+  input: RequestInfo | URL,
+  url: URL,
+  init: RequestInit | undefined,
+): RequestInit | undefined {
+  const bookmark = Object.entries(accountBookmarkHeaders(url));
+  if (input instanceof Request || bookmark.length === 0) return init;
+  const headers = new Headers(init?.headers);
+  for (const [name, value] of bookmark) headers.set(name, value);
+  return { ...init, headers };
+}
+
 function loadWorkspace(): Promise<typeof WebWorkspace> {
   if (!workspaceImport) {
     workspaceImport = import("./WebWorkspace").then((module) => module.WebWorkspace);
@@ -78,26 +106,48 @@ function loadWorkspace(): Promise<typeof WebWorkspace> {
   return workspaceImport;
 }
 
-/** A sign-in refusal that the login form already shows. */
-class SignInIssueShown extends Error {}
+class SignInIssueShown extends Error {
+  constructor(readonly code: string) {
+    super();
+  }
+}
 
-/** The email signs in with the company's provider, not with an email code. */
 class CompanySignInRequired extends Error {}
 
 /** The email start answered that the company's provider signs this email in. */
+const EMAIL_START_TIMEOUT_MS = 35_000;
+
+const SESSION_CHECK_TIMEOUT_MS = 15_000;
+
+const EMAIL_START_KEY_LIFE_MS = 10 * 60_000;
+
+const UNCERTAIN_EMAIL_DELIVERY = new Set([
+  "email_delivery_pending",
+  "email_delivery_timeout",
+  "email_delivery_unknown",
+]);
 const COMPANY_SIGN_IN = Symbol("company sign-in");
 
 export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
-  // This component renders the text provider, so it reads the text of the last provider that rendered.
+  return (
+    <WindowBackdropBubbles>
+      <WebAppContent {...props} />
+    </WindowBackdropBubbles>
+  );
+}
+
+function WebAppContent(props: { createRuntime?: WebRuntimeFactory }) {
   const text = currentText();
   const [state, setState] = createStore<{
     account: CentralAuthUser | null;
     loaded: boolean;
+    retrying: boolean;
     login: CentralAuthState;
     resendAt: number;
   }>({
     account: null,
     loaded: false,
+    retrying: false,
     login: { status: "signed_out" },
     resendAt: 0,
   });
@@ -106,7 +156,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
     ({ account, loaded }) => {
       if (!loaded) return;
       configureWebReports(account);
-      // Analytics is optional. A failed import changes nothing in the app.
       import("./web-analytics")
         .then((module) => {
           module.configureWebAnalytics(account);
@@ -117,14 +166,9 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
         .catch(() => undefined);
     },
   );
-  // Kept here, not in the workspace, so each link waits through sign-in.
-  // Before a session check, so a signed-out browser gets the saved answer or its regional default.
-  // A browser that agreed once keeps its answer: the sign-in screen does not show the box again.
   const [analyticsAgreed, setAnalyticsAgreed] = createSignal(webReportsAgreed());
   const [analyticsChoice, setAnalyticsChoice] = createSignal(webReportsEnabled());
-  // Only a box that the user changed is a choice for the account; a regional default is not.
   let analyticsTouched = false;
-  // After a sign-out, the sign-in screen starts again from the saved answer of this browser.
   function resetAnalyticsBox() {
     setAnalyticsAgreed(webReportsAgreed());
     setAnalyticsChoice(webReportsEnabled());
@@ -135,64 +179,72 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
   const [pluginSlug, setPluginSlug] = createSignal(takePluginLink());
   const [marketplaceListing, setMarketplaceListing] = createSignal(takeMarketplaceLink());
   const [startLink, setStartLink] = createSignal(takeStartLink());
+  const extensionConnect = takeExtensionConnect();
+  createEffect(
+    () => state.loaded && !state.account,
+    (signedOut) => {
+      if (!signedOut || !extensionConnect?.silent) return;
+      forgetExtensionConnect();
+      window.location.assign(extensionReturnUrl(extensionConnect, { error: "login_required" }));
+    },
+  );
   const initialBillingReturn = takeBillingReturn();
   const initialHostingReturn = takeHostingReturn();
   const [billingReturn, setBillingReturn] = createSignal(initialBillingReturn !== null);
   const [hostingReturn, setHostingReturn] = createSignal(initialHostingReturn);
-  /** Sent once, when analytics has the account. */
   let billingReturnEvent: BillingReturn | null =
     initialBillingReturn ??
     (initialHostingReturn ? { outcome: initialHostingReturn.paid ? "completed" : "cancelled", kind: "plan" } : null);
-  /** Shown after the first session check, because its 401 resets the login state. */
   let companySignInReturnError = takeCompanySignInError();
-  /**
-   * A link or a return in the address opens the web client directly. The address no longer holds
-   * it, so a phone screen in front of it would lose an invitation, and a return comes back from a
-   * flow that the user started in the browser.
-   */
   const addressHadLink =
     agentTemplateId() !== null ||
     inviteUrl() !== null ||
     pluginSlug() !== null ||
     marketplaceListing() !== null ||
     startLink() !== null ||
+    extensionConnect !== null ||
     initialBillingReturn !== null ||
     initialHostingReturn !== null ||
     companySignInReturnError !== null;
   const [workspace, setWorkspace] = createSignal<typeof WebWorkspace>();
-  /** Sets the account when the workspace code is ready to show it. */
   async function showAccount(account: CentralAuthUser) {
     const view = await loadWorkspace();
     setWorkspace(() => view);
     return account;
   }
-  // The loading screen stays over the app until its exit ends.
   const [loadingShown, setLoadingShown] = createSignal(true);
   let channel: BroadcastChannel | null = null;
   let disposed = false;
   let sessionGeneration = 0;
-  /**
-   * The cookie's account session has ended. The server ended its remote sessions in the same write
-   * (`endAccountSession`), so the closing workspace does not end them again.
-   */
   let sessionEnded = false;
   function clearSession(ended = true) {
     sessionEnded = ended;
-    // The saved workspace frames name the agents of the account's servers.
     if (ended) {
       deleteRemoteWorkspaceFrames(null);
       void deleteSavedAgentPictures(null);
+      keepCachedWorkflows(null);
+      deleteCachedWebHosts(null);
+      clearStorageUsageCache();
     }
     sessionGeneration += 1;
-    setState((draft) => {
-      draft.account = null;
-      draft.login = { status: "signed_out" };
-    });
+    flush(() =>
+      setState((draft) => {
+        draft.account = null;
+        draft.login = { status: "signed_out" };
+      }),
+    );
+    if (ended) {
+      clearStoredComposerDrafts();
+      clearStoredQueueEdit();
+      clearStoredThreadQueueEdit();
+    }
     resetAnalyticsBox();
   }
   const accountFetch: typeof fetch = async (input, init) => {
     const generation = sessionGeneration;
-    const response = await fetch(input, init);
+    const url = accountRequestUrl(input);
+    const response = await fetch(input, withAccountBookmark(input, url, init));
+    rememberAccountBookmark(url, response);
     if (
       !disposed &&
       generation === sessionGeneration &&
@@ -211,15 +263,23 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
     path: string,
     body?:
       | { email: string }
-      | { challengeId: string | null; code: string; firstTouch?: FirstTouch }
+      | { challengeId: string | null; code: string; firstTouch?: FirstTouch; referralCode?: string }
       | Record<string, never>,
+    send?: { idempotencyKey?: string; signal: AbortSignal },
   ) {
     const response = await accountFetch(`/api/browser/${path}`, {
       method: body ? "POST" : "GET",
       credentials: "same-origin",
       cache: "no-store",
-      headers: body ? { "Content-Type": "application/json", "X-OpenBot-Browser": "1" } : {},
+      headers: body
+        ? {
+            "Content-Type": "application/json",
+            "X-OpenBot-Browser": "1",
+            ...(send?.idempotencyKey ? { "Idempotency-Key": send.idempotencyKey } : {}),
+          }
+        : {},
       ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(send ? { signal: send.signal } : {}),
     });
     const value = await response.json();
     if (!response.ok) {
@@ -246,7 +306,7 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
         setState((draft) => {
           draft.login = draft.login.status === "code_sent" ? { ...draft.login, issue } : { status: "error", issue };
         });
-        throw new SignInIssueShown();
+        throw new SignInIssueShown(issue.code);
       }
       throw new Error(
         isDynamicRecord(value) && isDynamicRecord(value.error) && isString(value.error.message)
@@ -256,7 +316,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
     }
     return value;
   }
-  /** Like the desktop login, a server refusal is shown as the login issue, not also as a thrown error. */
   async function signInRequest(path: "email/start" | "email/verify", body: Parameters<typeof request>[1]) {
     try {
       return await request(path, body);
@@ -282,11 +341,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
       chatColor: isAvatarColor(value.user.chatColor) ? value.user.chatColor : null,
     };
   }
-  /**
-   * Keeps this browser and the account on the user's latest analytics answer. A choice that the
-   * account does not have yet goes to it; otherwise this browser follows the account's answer. An
-   * "off" from before the account kept answers does not follow an "on".
-   */
   async function followAccountAnalytics(answer: boolean | null | undefined) {
     const module = await import("./web-analytics");
     if (webAccountPending()) return module.sendWebAnalyticsChoice(accountCalls);
@@ -297,7 +351,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
   }
   async function checkSession() {
     const generation = sessionGeneration;
-    // The workspace code loads beside the session check, not after it.
     void loadWorkspace().catch(() => undefined);
     // The direct mode has no account service. The session is the token the Team API issued, kept
     // in this tab, so the check reads the Team API instead of `/api/browser/session`.
@@ -316,8 +369,17 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
       }
       return;
     }
+    const screenWaits = !state.loaded || (!state.account && state.login.status === "error");
+    if (screenWaits && state.loaded)
+      setState((draft) => {
+        draft.retrying = true;
+      });
     try {
-      const session = await request("session");
+      const session = await request(
+        "session",
+        undefined,
+        screenWaits ? { signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS) } : undefined,
+      );
       markRemoteSync("session");
       const account = await showAccount(accountFrom(session));
       markRemoteSync("workspace-code");
@@ -330,7 +392,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
       }
     } catch (error) {
       if (!disposed && generation === sessionGeneration) {
-        // Signed in, the workspace stays usable. Signed out, the login screen offers a retry, as on desktop.
         if (state.account)
           toast.error(
             text.sourceText(error instanceof Error ? error.message : text.t("webClient.login.sessionFailed")),
@@ -340,7 +401,13 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
           setState((draft) => {
             draft.login = {
               status: "error",
-              issue: { code: "auth_api_unavailable", message: sourceText("error.auth.serviceUnavailable") },
+              issue: {
+                code: "auth_api_unavailable",
+                message:
+                  error instanceof DOMException && error.name === "TimeoutError"
+                    ? sourceText("error.auth.sessionTimeout")
+                    : sourceText("error.auth.serviceUnavailable"),
+              },
             };
           });
       }
@@ -350,25 +417,57 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
       if (!disposed)
         setState((draft) => {
           draft.loaded = true;
+          draft.retrying = false;
           if (returnError !== null && !draft.account && draft.login.status === "signed_out")
             draft.login = { status: "error", issue: companySignInIssue(returnError) };
         });
     }
   }
+  let emailStart: { email: string; idempotencyKey: string; startedAt: number } | null = null;
   async function start(email: string) {
     if (Date.now() < state.resendAt) throw new Error(text.t("webClient.login.wait"));
-    // A request for a code answers the analytics box and accepts the Terms of Service.
     if (!analyticsAgreed()) {
       setWebReportsEnabled(analyticsChoice());
       if (analyticsTouched) setWebAccountPending(analyticsChoice());
       import("./web-analytics").then((module) => module.followWebReportsPreference()).catch(() => undefined);
     }
-    const value = await signInRequest("email/start", { email }).catch((error: unknown) => {
-      if (error instanceof CompanySignInRequired) return COMPANY_SIGN_IN;
-      throw error;
-    });
-    if (value === COMPANY_SIGN_IN) return openCompanySignIn(email);
+    const attempt =
+      emailStart?.email === email && Date.now() - emailStart.startedAt < EMAIL_START_KEY_LIFE_MS
+        ? emailStart
+        : { email, idempotencyKey: crypto.randomUUID(), startedAt: Date.now() };
+    emailStart = attempt;
+    const limit = new AbortController();
+    let timedOut = false;
+    let uncertain = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      limit.abort();
+    }, EMAIL_START_TIMEOUT_MS);
+    const value = await request(
+      "email/start",
+      { email },
+      { idempotencyKey: attempt.idempotencyKey, signal: limit.signal },
+    )
+      .catch((error: unknown) => {
+        if (error instanceof CompanySignInRequired) return COMPANY_SIGN_IN;
+        if (error instanceof SignInIssueShown) {
+          uncertain = UNCERTAIN_EMAIL_DELIVERY.has(error.code);
+          return null;
+        }
+        if (!timedOut) throw error;
+        uncertain = true;
+        setState((draft) => {
+          draft.login = {
+            status: "error",
+            issue: { code: "email_delivery_timeout", message: sourceText("error.auth.deliveryTimeout") },
+          };
+        });
+        return null;
+      })
+      .finally(() => window.clearTimeout(timer));
+    if (emailStart === attempt && !uncertain) emailStart = null;
     if (value === null) return;
+    if (value === COMPANY_SIGN_IN) return openCompanySignIn(email);
     if (!isDynamicRecord(value) || !isString(value.challengeId) || typeof value.resendAt !== "number")
       throw new Error(text.t("webClient.login.responseInvalid"));
     const challengeId = value.challengeId;
@@ -385,10 +484,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
       };
     });
   }
-  /**
-   * Goes to the company's sign-in page in this tab. The account service sends the browser back to
-   * `/app` with the session cookie, or with `companySignInError`.
-   */
   async function openCompanySignIn(email: string) {
     setState((draft) => {
       draft.login = { status: "company_sign_in", email };
@@ -413,11 +508,16 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
       draft.login = { status: "company_sign_in", email, issue: companySignInIssue(code) };
     });
   }
-  async function verify(challengeId: string, code: string) {
-    // The first website visit of this browser, so that reports can name the source of a new account.
+  async function verify(challengeId: string, code: string, referralCode?: string) {
     const firstTouch = readFirstTouch(() => window.localStorage, Date.now());
-    const value = await signInRequest("email/verify", { challengeId, code, ...(firstTouch ? { firstTouch } : {}) });
+    const value = await signInRequest("email/verify", {
+      challengeId,
+      code,
+      ...(firstTouch ? { firstTouch } : {}),
+      ...(referralCode ? { referralCode } : {}),
+    });
     if (value === null) return;
+    forgetReferralCode(() => window.localStorage);
     const account = accountFrom(value);
     sessionGeneration += 1;
     sessionEnded = false;
@@ -425,7 +525,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
     try {
       await showAccount(account);
     } catch {
-      // The server has used the code and set the session, so the retry checks the session again.
       setState((draft) => {
         draft.login = {
           status: "error",
@@ -476,8 +575,6 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
       void checkSession();
     };
     void checkSession();
-    // A page restored from the back-forward cache still has its session; its connection ends normally.
-    // A browser also sends `pageshow` after a normal load, which can come after the session check.
     const restore = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       clearSession(false);
@@ -494,9 +591,8 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
   const consentAgents = createOnboardingTeam(onboardingSessionSeed(), 3);
   const languagePreference = createWebLanguagePreference();
   const appearancePreference = createWebAppearancePreference();
-  // The sign-in starts in the browser language; its language button opens the wheel to change it.
+  onSettled(() => syncWebChatBackground());
   const [languageWheelOpen, setLanguageWheelOpen] = createSignal(false);
-  // On a phone the web client first points to the phone app, unless the address opened a link.
   const [phoneAppShown, setPhoneAppShown] = createSignal(!addressHadLink && phoneAppScreenWanted());
   return (
     <StaticI18nProvider
@@ -542,6 +638,9 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
                             onRetry={checkSession}
                             onRequestEmailCode={start}
                             onVerifyEmailCode={verify}
+                            inviteField
+                            initialInviteCode={readReferralCode(() => window.localStorage, Date.now()) ?? undefined}
+                            revealed={!loadingShown()}
                             onOpenCompanySignIn={() =>
                               state.login.status === "company_sign_in"
                                 ? openCompanySignIn(state.login.email)
@@ -578,34 +677,49 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
                     }
                   >
                     {(accountId) => (
-                      <WebAppWorkspace
-                        accountId={accountId}
-                        account={state.account}
-                        workspace={workspace()}
-                        accountFetch={accountFetch}
-                        onSessionCheck={checkSession}
-                        accountSessionEnded={() => sessionEnded}
-                        onLogout={logout}
-                        createRuntime={props.createRuntime}
-                        agentTemplateId={agentTemplateId()}
-                        onAgentTemplateClose={() => setAgentTemplateId(null)}
-                        inviteUrl={inviteUrl()}
-                        onInviteClose={() => setInviteUrl(null)}
-                        pluginSlug={pluginSlug()}
-                        onPluginSlugConsumed={() => setPluginSlug(null)}
-                        marketplaceListing={marketplaceListing()}
-                        onMarketplaceListingConsumed={() => setMarketplaceListing(null)}
-                        start={startLink()}
-                        onStartConsumed={() => setStartLink(null)}
-                        billingReturn={billingReturn()}
-                        onBillingReturnConsumed={() => setBillingReturn(false)}
-                        hostingReturn={hostingReturn()}
-                        onHostingReturnConsumed={() => setHostingReturn(null)}
-                        language={languagePreference.language()}
-                        onChangeLanguage={languagePreference.setLanguage}
-                        appearance={appearancePreference.appearance()}
-                        onChangeAppearance={appearancePreference.setAppearance}
-                      />
+                      <Show
+                        when={extensionConnect}
+                        fallback={
+                          <WebAppWorkspace
+                            accountId={accountId}
+                            account={state.account}
+                            workspace={workspace()}
+                            accountFetch={accountFetch}
+                            onSessionCheck={checkSession}
+                            accountSessionEnded={() => sessionEnded}
+                            onLogout={logout}
+                            createRuntime={props.createRuntime}
+                            agentTemplateId={agentTemplateId()}
+                            onAgentTemplateClose={() => setAgentTemplateId(null)}
+                            inviteUrl={inviteUrl()}
+                            onInviteClose={() => setInviteUrl(null)}
+                            pluginSlug={pluginSlug()}
+                            onPluginSlugConsumed={() => setPluginSlug(null)}
+                            marketplaceListing={marketplaceListing()}
+                            onMarketplaceListingConsumed={() => setMarketplaceListing(null)}
+                            start={startLink()}
+                            onStartConsumed={() => setStartLink(null)}
+                            billingReturn={billingReturn()}
+                            onBillingReturnConsumed={() => setBillingReturn(false)}
+                            hostingReturn={hostingReturn()}
+                            onHostingReturnConsumed={() => setHostingReturn(null)}
+                            language={languagePreference.language()}
+                            onChangeLanguage={languagePreference.setLanguage}
+                            appearance={appearancePreference.appearance()}
+                            onChangeAppearance={appearancePreference.setAppearance}
+                          />
+                        }
+                      >
+                        {(request) => (
+                          <WebExtensionConnect
+                            variant={variant}
+                            request={request()}
+                            accountId={accountId}
+                            email={state.account?.email ?? ""}
+                            accountFetch={accountFetch}
+                          />
+                        )}
+                      </Show>
                     )}
                   </Show>
                 </Show>
@@ -616,12 +730,21 @@ export function WebApp(props: { createRuntime?: WebRuntimeFactory } = {}) {
           </Show>
           <Show when={loadingShown()}>
             <AppLoadingScreen
+              label={text.t("app.loading")}
+              title={text.t("app.loading")}
+              scene={startupLoadingScene()}
               ready={state.loaded}
               onExited={() => {
                 setLoadingShown(false);
                 void loadWorkspace().catch(() => undefined);
               }}
             />
+          </Show>
+          <Show when={!state.loaded}>
+            <WebSlowLoadNotice />
+          </Show>
+          <Show when={state.retrying}>
+            <WebSlowLoadNotice startsWait />
           </Show>
         </div>
       </NotificationObserver>

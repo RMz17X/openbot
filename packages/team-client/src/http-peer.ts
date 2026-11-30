@@ -12,6 +12,7 @@ import {
 } from "@openbot/contracts/team-protocol/remote-stream-v1";
 import { teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
 import { addSkillSuggestionNames } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import { decodeSyncServerMessage, type SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import {
   highestCommonTeamProtocol,
   TEAM_APP_VERSION_HEADER,
@@ -23,6 +24,7 @@ import { encodeTeamProtocolV1CurrentClientEvent } from "@openbot/contracts/team-
 import { decodeTeamProtocolV2Json, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import { decodeTeamProtocolV8BaseCurrentEvent } from "@openbot/contracts/team-protocol/v8-base-adapter";
 import { decodeTeamProtocolSupportV9 } from "@openbot/contracts/team-protocol/v9";
+import { WORKFLOW_SPOT_CONTROL, type WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { errorReference, referenceFrom } from "@openbot/user-errors/reference";
 import type {
@@ -34,6 +36,7 @@ import type {
 
 const LOCAL_SERVER_OWNER_USERNAME = "owner";
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const HTTP_PEER_MAX_PROTOCOL = 9;
 
 export class HttpPeerError extends Error {
   readonly code?: string;
@@ -53,6 +56,7 @@ export interface ActionsRef {
 export interface HttpPeerOptions {
   waitForHost?: boolean;
   hostProtocols?: RemoteHostProtocols;
+  clientProtocol?: { minimum: number; maximum: number };
   apiUrl?: string;
   token?: string;
   username?: string;
@@ -299,6 +303,11 @@ export function createHttpTeamPeer(actions: ActionsRef, options: HttpPeerOptions
   function handleIncomingEvent(dataText: string): void {
     try {
       const value = JSON.parse(dataText);
+      const sync = decodeSyncServerMessage(value);
+      if (sync && activeHostId) {
+        void actions.current.onSyncEvent?.(activeHostId, sync);
+        return;
+      }
       const optional = optionalTeamEvent(value, { agentTaskUiBlocks: true });
       const decoded = optional
         ? { kind: "known" as const, event: optionalTeamEventToCurrent(optional) }
@@ -559,6 +568,20 @@ export function createHttpTeamPeer(actions: ActionsRef, options: HttpPeerOptions
       }
     },
 
+    setWorkflowSpot(input: WorkflowSpotInput): void {
+      if (eventsSocket && eventsSocket.readyState === WebSocket.OPEN) {
+        eventsSocket.send(JSON.stringify({ type: WORKFLOW_SPOT_CONTROL, ...input }));
+      }
+    },
+
+    async sendSync(message: SyncClientMessage): Promise<void> {
+      if (eventsSocket && eventsSocket.readyState === WebSocket.OPEN) {
+        eventsSocket.send(JSON.stringify(message));
+        return;
+      }
+      throw new HttpPeerError(sourceText("error.remote.hostConnectionOffline"));
+    },
+
     setWaitForHost(value: boolean): void {
       waitForHost = value;
     },
@@ -609,7 +632,11 @@ export function createHttpTeamPeer(actions: ActionsRef, options: HttpPeerOptions
             if (compJson) {
               const support = decodeTeamProtocolSupportV9(compJson);
               hostAppVersion = support.appVersion;
-              negotiatedProtocol = highestCommonTeamProtocol({ minimum: 1, maximum: 9 }, support.protocol) ?? 9;
+              const maximum = Math.min(
+                HTTP_PEER_MAX_PROTOCOL,
+                options.clientProtocol?.maximum ?? HTTP_PEER_MAX_PROTOCOL,
+              );
+              negotiatedProtocol = highestCommonTeamProtocol({ minimum: 1, maximum }, support.protocol) ?? maximum;
               hostProtocols?.set(hostId, negotiatedProtocol);
             }
           }

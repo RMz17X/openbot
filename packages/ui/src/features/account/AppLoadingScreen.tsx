@@ -11,7 +11,7 @@ export interface AppLoadingScreenProps {
   /** Heavy views can mount now. */
   onMountViews?: (() => void) | undefined;
   /** Kept for interface compatibility. */
-  scene?: "pile" | "thinking";
+  scene?: "pile" | "thinking" | "quiet";
   /** Kept for interface compatibility. */
   seed?: number;
   /** What the screen waits for, for a screen reader. */
@@ -20,6 +20,8 @@ export interface AppLoadingScreenProps {
   title?: string;
   /** Kept for interface compatibility. */
   quickExit?: boolean;
+  /** Kept for interface compatibility. */
+  exit?: "fade" | "holdThenFade" | "playToEnd" | undefined;
   /** The stage shows at once. */
   immediate?: boolean;
 }

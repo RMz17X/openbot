@@ -1,3 +1,5 @@
+import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
+import type { WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type {
   RemoteHostProtocols,
   RemoteTeamCommand,
@@ -29,6 +31,10 @@ export interface WebTeamPeer {
   cancelUpload(): Promise<void>;
   /** Tells the host which agent this member is writing to. */
   setTyping(agentId: string | null, typing: boolean): void;
+  /** Tells the host which part of a workflow this member is looking at. */
+  setWorkflowSpot(input: WorkflowSpotInput): void;
+  /** Sends a sync message to the host. */
+  sendSync(message: SyncClientMessage): Promise<void>;
 }
 
 /** The actions a peer raises. The peer reads them through `current`, so a caller can swap them. */
@@ -40,6 +46,7 @@ export interface WebTeamPeerActionsRef {
 export interface WebTeamPeerOptions {
   waitForHost?: boolean;
   hostProtocols?: RemoteHostProtocols;
+  clientProtocol?: { minimum: number; maximum: number };
 }
 
 /** Creates a peer of the contract. The direct mode passes the HTTP peer, the cloud the remote one. */

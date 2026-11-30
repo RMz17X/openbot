@@ -65,6 +65,7 @@ export const messages = {
   "provider.aria.install": "התקנת {name}",
   "provider.aria.signIn": "התחברות ל-{name}",
   "provider.aria.codeFallback": "התחברות ל-{name} עם קוד",
+  "provider.aria.addressFallback": "הדבקת כתובת ההתחברות של {name}",
   "provider.aria.moreActions": "פעולות נוספות עבור {name}",
   "provider.aria.use": "שימוש ב-{name} ב-OpenBot",
   "provider.use.inUseOne": "{agent} משתמש ב-{name}. יש לשנות את המודל של הסוכן הזה ואז לכבות את {name}.",
@@ -92,10 +93,13 @@ export const messages = {
   "provider.codeLogin.pasteExpiresIn": "ממתין לך. ההתחברות הזאת תיעצר בעוד {time}.",
   "provider.codeLogin.linkTitle": "התחברות ל-{name} בהתקן אחר",
   "provider.codeLogin.pageTitle": "התחברות ל-{name}",
+  "provider.codeLogin.addressDescription": "סיימו את ההתחברות בדפדפן. החלון הזה ייסגר כשההתחברות תסתיים.",
   "provider.codeLogin.pageDescription": "הדף הזה פתוח בדפדפן ב-{host}. יש להתחבר כאן.",
   "provider.codeLogin.relayStarting": "מתחיל את ההתחברות ל-{name} ב-{host}…",
   "provider.codeLogin.pageOpening": "פותח את דף ההתחברות של {name} ב-{host}…",
   "provider.codeLogin.linkStep": "יש להתחבר ל-{name}. OpenBot ממשיך בעצמו.",
+  "provider.codeLogin.thisComputerDescription": "יש לפתוח את הקישור בדפדפן במחשב הזה. OpenBot ממתין כאן.",
+  "provider.codeLogin.copyLink": "העתקת קישור",
   "provider.codeLogin.chatgptDeviceSetting":
     "ב-ChatGPT במחשב, יש לפתוח את הגדרות האבטחה ולהפעיל התחברות עם קוד התקן עבור Codex. בחשבון עבודה, מנהל סביבת העבודה מפעיל אותה.",
   "provider.useApp.title": "חיבור {name} באפליקציית OpenBot",
@@ -116,9 +120,17 @@ export const messages = {
   "provider.picker.download": "הורדת {name}",
   "provider.picker.search": "חיפוש מודלים",
   "provider.picker.noMatches": "אין מודלים שתואמים לחיפוש.",
+  "provider.picker.openrouterNoMatches":
+    "אין מודלים שתואמים לחיפוש. הגדרות הפרטיות, הספקים ומגבלות ההגנה שלך ב-openrouter.ai יכולות להסתיר מודלים מהרשימה הזו.",
+  "provider.picker.workspaceOnlyUnavailable":
+    "המודלים האלה לא עובדים עם „סביבת עבודה בלבד” ב-Windows וב-Linux. כדי להשתמש בהם, שנו את „הרשאות” בהגדרות הסוכן.",
   "provider.picker.olderModels": "מודלים ישנים",
   "provider.picker.olderModelsList": "מודלים ישנים של {name}",
-  "provider.picker.noModels": "אין מודלים זמינים מ-{name}.",
+  "provider.picker.noModels":
+    "לא מוצגים כאן מודלים של {name}. אם הם כבויים, מנהל יכול להפעיל אותם בהגדרות השרת ← ספקים ← {name} ← מודלים.",
+  "provider.picker.endpointModelsInCustom":
+    "{name} מפעיל את נקודות הקצה המותאמות שלך. המודלים שלהן נמצאים בכרטיסייה מותאם אישית.",
+  "provider.picker.showCustomModels": "הצגת מודלים",
   "provider.picker.museNoModels":
     "Muse לא שלח מודלים עבור החשבון הזה. ייתכן ש-Muse אינו זמין במדינה שבה הסוכן הזה פועל. בחר מודל מספק אחר.",
   "provider.picker.customEmpty":
@@ -136,6 +148,7 @@ export const messages = {
   "provider.picker.effort": "מאמץ",
   "provider.picker.effortLabel": "מאמץ החשיבה של הסוכן",
   "provider.picker.effortFixed": "{effort}, נקבע על ידי {provider}",
+  "provider.picker.effortLimited": "ההגדרות של Claude או הארגון שלך מגבילים את המאמץ ל־{effort}.",
   "provider.picker.fast": "מהיר",
   "provider.picker.fastText": "תשובות מהירות יותר, שימוש מוגבר",
   "provider.picker.speed": "מהירות",
@@ -146,6 +159,8 @@ export const messages = {
   "provider.picker.selectEffort": "בחירת מאמץ",
   "provider.picker.custom": "מותאם אישית",
   "provider.picker.cliReady": "{cli} מוכן",
+  "provider.picker.modelSourceProvider": "משתמש ב-{name} מהגדרות {cli}",
+  "provider.picker.modelSourceCatalog": "משתמש ברשימת מודלים מהגדרות {cli}",
   "provider.status.signInRequired": "נדרשת התחברות",
   "provider.model.free": "חינם",
   "provider.model.new": "חדש",
@@ -215,11 +230,13 @@ export const messages = {
   "provider.openCodeKey.reconnectFailed": "לא ניתן להתחבר מחדש.",
   "provider.account.add": "הוספת חשבון",
   "provider.account.addLabel": "הוספת חשבון {name} נוסף",
+  "provider.account.addWithCode": "הוספת חשבון עם קוד",
   "provider.account.count": { one: "חשבון אחד", two: "שני חשבונות", other: "{count} חשבונות" },
   "provider.account.numbered": "חשבון {number}",
   "provider.account.apiKey": "מפתח API",
   "provider.account.listLabel": "חשבונות {name}",
   "provider.account.usedBy": "בשימוש של {agents}",
+  "provider.account.sameEmail": "אותו אימייל כמו {name}",
   "provider.account.failed": "ההתחברות נכשלה",
   "provider.account.moreActions": "פעולות נוספות עבור {name}",
   "provider.account.renameLabel": "השם של {name}",
@@ -246,6 +263,11 @@ export const messages = {
   "provider.account.pool": "איגום חשבונות",
   "provider.account.poolDescription":
     "הסוכנים משתמשים בחשבון אחד עד שהוא מתקרב למגבלת שימוש, ואז בחשבון שהמגבלה שלו מתאפסת ראשונה.",
+  "provider.account.poolStrategy": "שימוש בחשבונות",
+  "provider.account.poolFillFirst": "מילוי ראשון",
+  "provider.account.poolSpread": "פיזור",
+  "provider.account.poolSpreadDescription":
+    "הסוכנים מתפזרים בין החשבונות שנשאר בהם הכי הרבה שימוש. סוכן מחליף חשבון רק כשלחשבון אחר יש הרבה יותר מקום.",
   "provider.account.inUse": "בשימוש",
   "provider.account.notInPool": "מחוץ למאגר",
   "provider.account.leaveOutOfPool": "הוצאה מהמאגר",
@@ -306,6 +328,7 @@ export const messages = {
   "provider.settings.codexKeyInUse":
     "ChatGPT משתמש במפתח הזה, ולא בתוכנית ChatGPT שלך. OpenAI מחייבת כל בקשה במפתח. השימוש בתוכנית לא מוצג.",
   "provider.settings.codexKeyAlternative": "או להתחבר עם מפתח OpenAI API. OpenAI מחייבת כל בקשה במפתח.",
+  "provider.settings.museKeyInUse": "Muse משתמש במפתח הזה, לא בהתחברות שלך. כדי להשתמש בהתחברות, יש להסיר את המפתח.",
   "provider.settings.addKey": "הוספת מפתח",
   "provider.settings.changeKey": "החלפת מפתח",
   "provider.settings.runtime": "סביבת ריצה",
@@ -315,6 +338,8 @@ export const messages = {
   "provider.settings.versionDownloaded": "{version} · הורדה על ידי OpenBot",
   "provider.settings.otherVersionInstalledByUser": "לא בשימוש: {version} · הותקנה על ידיך",
   "provider.settings.otherVersionDownloaded": "לא בשימוש: {version} · הורדה על ידי OpenBot",
+  "provider.settings.installedVersionIncomplete":
+    "חלק מהמודלים צריכים רכיב שחסר בגרסה הזו. הורד את הגרסה של OpenBot כדי להשתמש בהם.",
   "provider.settings.useInstalledVersion": "השתמש בגרסה המותקנת",
   "provider.settings.useDownloadedVersion": "השתמש בגרסה של OpenBot",
   "provider.settings.update": "עדכון",
@@ -322,10 +347,14 @@ export const messages = {
   "provider.settings.diagnostics": "אבחון",
   "provider.settings.cache": "מטמון",
   "provider.settings.promptCache": "מטמון הנחיות",
-  "provider.settings.promptCacheDescription": "כמה זמן Claude שומר במטמון את ההקשר של סוכן בין תורות.",
+  "provider.settings.promptCacheDescription": "כמה זמן Claude ו-Pi שומרים את ההקשר של סוכן במטמון בין תורות.",
   "provider.settings.promptCacheHour": "שעה",
-  "provider.settings.promptCacheDefault": "ברירת המחדל של Claude Code",
+  "provider.settings.promptCacheDefault": "ברירת המחדל של הספק",
   "provider.settings.promptCacheLoadFailed": "לא ניתן לטעון את זמן מטמון ההנחיות של השרת הזה.",
+  "provider.settings.cacheExpiryCompaction": "לכווץ לפני שהמטמון פג",
+  "provider.settings.cacheExpiryCompactionDescription":
+    "כשצ׳אט עם הקשר של 200K טוקנים או יותר לא פעיל עם מטמון של שעה, הסוכן מכווץ את ההקשר לפני שהמטמון פג. כך ההודעה הבאה לא קוראת שוב את כל ההקשר בלי מטמון.",
+  "provider.settings.cacheExpiryCompactionLoadFailed": "לא ניתן לטעון את הגדרת הכיווץ של השרת הזה.",
   "provider.settings.claudeSetup": "Claude Code",
   "provider.settings.claudeUserSetup": "שימוש בהגדרות Claude Code שלי",
   "provider.settings.claudeUserSetupDescription":
@@ -340,6 +369,29 @@ export const messages = {
   "provider.settings.compactWindowDefault": "ברירת המחדל של Claude Code",
   "provider.settings.compactWindowTokens": "{size} טוקנים",
   "provider.settings.compactWindowLoadFailed": "לא ניתן לטעון את גודל הכיווץ של השרת הזה.",
+  "provider.settings.environment": "סביבה",
+  "provider.settings.environmentVariables": "משתנים",
+  "provider.settings.environmentDescription":
+    "מפתחות API, כתובות בסיס והגדרות אחרות שכל תהליך של {name} מקבל. שינוי חל כשהתורות הנוכחיים מסתיימים.",
+  "provider.settings.environmentCodexHint":
+    "OPENAI_BASE_URL, עם OPENAI_API_KEY כמפתח שלו, שולח את בקשות המודל של ChatGPT לכתובת הזו.",
+  "provider.settings.environmentShellNote": "הפקודות שסוכנים מריצים יכולות לקרוא את הערכים האלה.",
+  "provider.settings.environmentAdd": "הוספת משתנה",
+  "provider.settings.environmentNamePlaceholder": "VARIABLE_NAME",
+  "provider.settings.environmentValuePlaceholder": "ערך",
+  "provider.settings.environmentSaved": "נשמר",
+  "provider.settings.environmentSensitive": "רגיש",
+  "provider.settings.environmentNameLabel": "שם משתנה {index}",
+  "provider.settings.environmentValueLabel": "הערך של {name}",
+  "provider.settings.environmentSensitiveLabel": "לשמור את {name} בסוד",
+  "provider.settings.environmentRemoveLabel": "הסרת {name}",
+  "provider.settings.environmentUnnamed": "משתנה {index}",
+  "provider.settings.environmentPending":
+    "השמירה מפעילה מחדש את {name} כשהתורות הנוכחיים שלו מסתיימים. ערכים רגישים נשארים בשרת.",
+  "provider.settings.environmentDone": "נשמר. {name} יופעל מחדש כשהתורות הנוכחיים שלו יסתיימו.",
+  "provider.settings.environmentDiscard": "ביטול",
+  "provider.settings.environmentSave": "שמירה",
+  "provider.settings.environmentLoadFailed": "לא ניתן לטעון את המשתנים של {name}.",
   "provider.settings.models": "מודלים",
   "provider.settings.modelsDescription": {
     one: "{shown} מתוך מודל אחד מוצג בבורר המודלים.",
@@ -374,4 +426,5 @@ export const messages = {
   },
   "provider.settings.disconnectLocalOnly":
     "OpenBot מנתק את {provider} במחשב הזה. ה-CLI של {provider} במסוף שלך נשאר מחובר.",
+  "provider.settings.updateAll": "עדכון הכול",
 } as const satisfies PartialTranslation<typeof source>;

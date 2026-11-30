@@ -96,6 +96,8 @@ docker logs openbot-remote-capacity-report-1 2>&1 | tail -5
 ```
 
 A failed sample writes only `Capacity report failed.` and its source (`turn`, `signal` or `openpanel`).
+The reporter also reads `/proc/net/route` and `/proc/net/dev` of the host network for the public
+traffic. When it cannot read them, the event has no traffic values and the sample does not fail.
 
 ### coturn configuration update
 
@@ -185,7 +187,8 @@ second TURN relay (see [TURN relays](../remote/README.md#turn-relays)).
 - The firewall (ufw) allows 443/tcp, 3478/tcp, 3478/udp, 5349/tcp and the coturn relay range UDP
   16384-65535, as on production (see [coturn configuration update](#coturn-configuration-update)).
 - Nginx has `worker_rlimit_nofile 65535`, `worker_connections 8192` and `reuseport`, as on production
-  ([production requirements](../remote/README.md#production-requirements)). With the Nginx default of
+  ([production requirements](../remote/README.md#production-requirements)). Also apply the
+  port settings of `/etc/sysctl.d/90-openbot-signal.conf` from there. With the Nginx default of
   768 connections, this machine holds only about 12,000 Signal sockets, less than both machines have
   together.
 - Tags before `ACME_EXTRA_DOMAINS` lack it in `remote/acme/renew.sh` and `remote/compose.yaml`. For
@@ -246,10 +249,27 @@ What moves when a machine stops:
 - Its hosts: after 20 seconds without Signal, the host asks the Worker for a new ticket and names its
   home as failed. The Worker gives it the other machine.
 - Their clients: after 2 failed sockets, or 10 seconds of `host-waiting`, a client gets a new ticket,
-  which names the host's new home. The client drops its resume token, because the other machine does
-  not know the socket.
+  which names the host's new home. The other machine does not know the socket, so the client sends
+  the new ticket as `token` and its last resume token as `resumeFrom`. The new home checks the
+  `resumeFrom` signature with `REMOTE_SESSION_SECRET` and its session, host, user, membership, auth
+  epoch and client key against the new ticket. When they agree, the host gets `peer-ready` with
+  `resumed: true` and keeps the client's WebRTC peer. Otherwise, or for a client from before this
+  field, the host builds the peer again. The ticket keeps the `signal` claim check, and a revoked
+  session cannot get a ticket. The homes must have the same `REMOTE_SESSION_SECRET`; with different
+  values, clients build the peer again.
+- Open peers: a host that moves only its Signal socket keeps each client whose WebRTC data channel is
+  open. It drops the others. A client that does not reconfirm on the new home within the reconfirm
+  window goes.
+- Planned moves: `POST /admin/go-away` on the health port (loopback in the container, with
+  `REMOTE_ADMIN_TOKEN`) sends `go-away` in waves to the hosts of the home that announced `goAway` in
+  their hello. Body: `waveSize` (default 50), `waveIntervalMs` (default 10000) and `withinMs` (default
+  60000, at most 600000). Each host moves at a random time in `withinMs`, with the home as
+  `failedSignalUrl`, and keeps its open peers. When a drained host leaves, its clients that announced
+  `goAway` get `go-away` and follow it within 5 seconds. Signal sends the `go-away` and `resume-from`
+  capabilities in `ready` only to peers that announced `goAway`. Old hosts and clients see no change.
+  Without `REMOTE_ADMIN_TOKEN`, the route gives 404. The steps are in the `signal-deploy` skill.
 - The entry: each minute the account Worker checks `/health/ready` of the machine that
-  `signal.openbot.run` gives. When it fails two checks 20 seconds apart, the Worker sets the record to
+  `signal.openbot.run` gives. When it fails three checks 20 seconds apart, the Worker sets the record to
   the address of the first other home in `REMOTE_SIGNAL_HOMES` that answers. When no machine answers,
   or the records do not show one entry machine (proxied, two A records, or an address of no home),
   it changes nothing. The name does not go back when the old machine starts again. With the 60-second
@@ -264,21 +284,35 @@ until it fails, or until it is no longer near (see "Regional Signal machines"). 
 check that `dig signal.openbot.run` gives `65.109.88.58` within 3 minutes and that
 `openbot_remote_signal_entry` is 1 on `signal2`. To move the entry back, set the A record by hand.
 
+A host whose owner or admin chose a home in Server settings sends it as `preferredSignalHome`. It gets
+that home while the home answers, also when the home is far. When the chosen home stops, the host moves
+as above, and it asks for the chosen home again every 15 minutes. Deploy the Worker before a desktop
+release that lists the homes: an older Worker has no `signal-homes` route, so the row shows an error.
+
 Known limits: the host status shows the home URL from its first ticket and does not change after a
 move. A host that goes back to a released desktop sends no `signalHome`; its ticket request removes the
 stored home, so its clients go to the entry with it.
 
 ## Regional Signal machines
 
-Two Leaseweb VPS machines give hosts far from Helsinki a nearer Signal and TURN relay. Each is a
+Three Leaseweb VPS machines give hosts far from Helsinki a nearer Signal and TURN relay. Each is a
 home like `a` and `b`, but it never holds the entry while `a` or `b` answers.
 
 | Home | Machine | Address | Names | Place |
 | --- | --- | --- | --- | --- |
 | `us` | `openbot-signal-us` (Leaseweb VPS 12728289, SFO-12, same reference) | `23.106.44.143` | `signal-us`, `turn-us` | San Jose |
 | `au` | `openbot-signal-au` (Leaseweb VPS 12728295, SYD-12, same reference) | `23.106.243.56` | `signal-au`, `turn-au` | Sydney |
+| `sg` | `openbot-signal-sg` (Leaseweb VPS 12731038, `ap-southeast-1`, same reference) | `172.255.212.149` | `signal-sg`, `turn-sg` | Singapore |
 
-The AU plan has a 5 TB monthly traffic pack. TURN relay traffic counts against it.
+The AU plan has a 5 TB monthly traffic pack, and the US and SG plans have 30 TB. Only the outgoing
+traffic counts against it: Leaseweb bills a VPS on its outgoing traffic only, and calculates the
+surcharge at the end of each month
+([Metering and Billing](https://kb.leaseweb.com/kb/network/network-metering-and-billing/)). The page
+does not say whether the month is the calendar month or starts on the contract date. TURN relay
+traffic goes out too, so it counts. To see the traffic, use `leaseweb-pool.ts traffic` (in and out of
+each VPS this month, from the Leaseweb metrics, and the part of its pack that out used; see
+[hosted servers](hosted-servers.md#leaseweb-references)), or add up `network_out_bytes` of
+`signal_capacity` (ANALYTICS.md) by `turn_host`. On 2026-11-18 the two gave the same numbers for AU.
 
 Setup of each machine (Ubuntu 26.04):
 
@@ -317,8 +351,28 @@ uses all homes. The value must be empty or name each home one time; an invalid v
 request fail with `503 remote_not_configured`. The entry failover tries the homes in list order, so
 keep `a` and `b` first.
 
-To roll back one machine, remove it from the three Worker variables in one deploy. Its hosts move at
-their next ticket, or after 20 seconds without Signal when the machine is stopped.
+Country rule: `REMOTE_SIGNAL_HOME_COUNTRIES` (`CC=id+id`, with `request.cf.country`) replaces the
+distance rule for the hosts in a listed country. Production sets `CN=us`: on 2026-11-18, TCP tests
+from 12 Chinese networks (China Telecom, Unicom, Mobile, Tencent, Alibaba) reached `us` in about
+200 ms and `au` in about 260 ms, but Helsinki in about 340 ms, with packets sent again in 13 of
+72 tests. The distance rule sent most hosts in China to Helsinki. No port was blocked. `au` is not in
+the rule because its 5 TB monthly traffic pack is too small for the China relay traffic; `us` has
+30 TB. When the home of its country fails for a host, the distance rule chooses again. A rule with
+two homes moves the host to the other home first; when both are down, the host goes between them, as
+it does between two near homes of the distance rule, because a host reports only one failed home.
+
+To revert the country rule, set `REMOTE_SIGNAL_HOME_COUNTRIES` to `""` in `apps/auth-api/wrangler.jsonc`
+and merge; CI deploys the Worker. Each host in China moves back to the distance rule at its next
+ticket, when its new home answers `/health/ready`, and its members follow. No host or database change
+is necessary. For a faster revert, set the same empty value in the Cloudflare dashboard (Workers,
+`openbot-auth-api`, Settings, Variables). The CI deploy uses `--keep-vars`, but a value in
+`wrangler.jsonc` replaces the dashboard value, so each later push to `main` puts the rule back until
+the empty value is merged.
+
+To roll back one machine, remove it from `REMOTE_SIGNAL_HOMES`, `REMOTE_SIGNAL_HOME_LOCATIONS`,
+`REMOTE_AUTH_WEBHOOK_URLS` and `REMOTE_SIGNAL_HOME_COUNTRIES` in one deploy. A home that stays in
+one list fails each ticket with `503 remote_not_configured`. Its hosts move at their next ticket, or
+after 20 seconds without Signal when the machine is stopped.
 
 ## Required device validation — pending
 

@@ -12,7 +12,6 @@ const MODE_SWAP_INCOMING_SCALE = 0.965;
 const MODE_SWAP_CONTENT_OUTGOING_SCALE = 0.97;
 const MODE_SWAP_EASING = EASE_OUT;
 const MODE_SWAP_SPRING_SAMPLE_COUNT = 24;
-/** A critically damped spring over the whole animation: keyframe offsets are its time. */
 const MODE_SWAP_SPRING = { response: 1, dampingFraction: 1 } as const;
 
 export type IslandModeSwapSlot = "compact-leading" | "compact-trailing" | "expanded";

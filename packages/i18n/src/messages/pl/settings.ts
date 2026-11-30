@@ -23,6 +23,15 @@ export const messages = {
   "settings.codeFont.title": "Czcionka kodu",
   "settings.codeFont.description": "Czcionka kodu, terminali i ścieżek plików.",
   "settings.codeFont.default": "Domyślna",
+  "settings.motion.title": "Ruch",
+  "settings.backgroundBlur.title": "Rozmycie tła",
+  "settings.backgroundBlur.description":
+    "Rozmycie za menu i oknami dialogowymi. Na komputerze bez GPU jest na początku wyłączone.",
+  "settings.movingFaces.title": "Ruchome twarze agentów",
+  "settings.movingFaces.description":
+    "Twarze agentów mrugają i się ruszają. Na komputerze bez GPU są na początku nieruchome.",
+  "settings.startupAnimation.title": "Animacja startowa",
+  "settings.startupAnimation.description": "Pokazuj animację agentów podczas otwierania OpenBot.",
   "settings.logoColor.title": "Kolor logo",
   "settings.logoColor.description": "Widoczny w Docku, na pasku zadań i w Dynamic Island.",
   "settings.logoColor.buildNote": "Ta kompilacja ma własny kolor logo. Wybór dotyczy wersji wydanej.",
@@ -42,6 +51,21 @@ export const messages = {
   "settings.chatBackground.light": "Tło czatu w motywie Jasny",
   "settings.chatBackground.dark": "Tło czatu w motywie Ciemny",
   "settings.chatBackground.default": "Domyślne",
+  "settings.chatBackdrop.title": "Tło okna",
+  "settings.chatBackdrop.description":
+    "Scena, obraz, GIF lub film za całym oknem na tym urządzeniu. Poproś agenta o scenę, a potem wybierz „Użyj jako tła” przy jego odpowiedzi.",
+  "settings.chatBackdrop.none": "Brak",
+  "settings.chatBackdrop.pond": "Staw z karpiami koi",
+  "settings.chatBackdrop.jellyfish": "Meduzy",
+  "settings.chatBackdrop.sunset": "Retro zachód słońca",
+  "settings.chatBackdrop.snowfall": "Opady śniegu",
+  "settings.chatBackdrop.fireflies": "Świetliki",
+  "settings.chatBackdrop.coast": "Neonowe wybrzeże",
+  "settings.chatBackdrop.upload": "Prześlij…",
+  "settings.chatBackdrop.uploadRefused":
+    "Użyj obrazu PNG, JPEG, GIF, WebP lub AVIF o rozmiarze do 20 MB albo filmu MP4 lub WebM o rozmiarze do 100 MB.",
+  "settings.chatBackdrop.saveFailed": "Tło nie zostało zapisane.",
+  "settings.chatBackdrop.removeFailed": "Tło nie zostało usunięte.",
   "settings.chatColor.title": "Kolor czatu",
   "settings.chatColor.description": "Barwi dymki twoich wiadomości. Widzą go też osoby na twoich serwerach.",
   "settings.chatColor.yours": "Twój kolor czatu",
@@ -88,7 +112,8 @@ export const messages = {
   "settings.quitGuard.always": "Zawsze",
   "settings.quitGuard.never": "Nigdy",
   "settings.externalLinks.title": "Otwieraj linki zewnętrzne w",
-  "settings.externalLinks.description": "Tu otwierają się linki z czatów, stron logowania i płatności.",
+  "settings.externalLinks.description":
+    "Tu otwierają się linki z czatów, stron logowania i płatności. Gdy wybierzesz OpenBot, w OpenBot otwierają się tylko linki z czatów w głównym oknie z agentami na tym komputerze. Inne linki otwierają się w domyślnej przeglądarce.",
   "settings.externalLinks.defaultBrowser": "Przeglądarka",
   "settings.externalLinks.openbot": "OpenBot",
   "settings.externalLinks.defaultBrowserNamed": "Przeglądarka ({name})",
@@ -103,7 +128,7 @@ export const messages = {
   "settings.sendShortcut.description":
     "Wybierz klawisze, które wysyłają wiadomość na tym urządzeniu i w tej przeglądarce.",
   "settings.chatOrder.description":
-    "Wybierz, gdzie pasek boczny pokazuje nieprzeczytane czaty na tym urządzeniu. Ręcznie wyłącza grupę Nieprzeczytane.",
+    "Wybierz, jak pasek boczny sortuje czaty na tym urządzeniu. Ręcznie i Ostatnia aktywność wyłączają grupę Nieprzeczytane.",
   "settings.sendShortcut.enter": "Enter wysyła",
   "settings.sendShortcut.modEnterMac": "⌘Enter wysyła",
   "settings.sendShortcut.modEnterWin": "Ctrl+Enter wysyła",
@@ -226,7 +251,7 @@ export const messages = {
   "settings.notch.xwayland.title": "Wymagane ponowne uruchomienie",
   "settings.notch.xwayland.description":
     "W Wayland OpenBot musi używać XWayland, aby pokazać Dynamic Island nad innymi aplikacjami. Do tego czasu wyspa się nie pokazuje.",
-  "settings.notch.xwayland.unsupported": "W Wayland bez XWayland Dynamic Island nie może być nad innymi aplikacjami.",
+  "settings.notch.xwayland.unsupported": "Na tym pulpicie Wayland Dynamic Island nie może być nad innymi aplikacjami.",
   "settings.notch.xwayland.restart": "Uruchom ponownie",
   "settings.notch.idle.title": "Pokazuj bezczynną wyspę",
   "settings.notch.idle.description": "Pokazuj logo OpenBot i powitanie, gdy żaden status nie jest aktywny.",
@@ -256,8 +281,11 @@ export const messages = {
   "settings.agentDock.xwayland.description":
     "W Wayland OpenBot musi używać XWayland, aby pokazać dok nad innymi aplikacjami. Do tego czasu dok jest w oknie OpenBot.",
   "settings.agentDock.xwayland.unsupported":
-    "W Wayland bez XWayland dok nie może być nad innymi aplikacjami. Jest w oknie OpenBot.",
+    "Na tym pulpicie Wayland dok nie może być nad innymi aplikacjami. Jest w oknie OpenBot.",
   "settings.agentDock.xwayland.restart": "Uruchom ponownie",
+  "settings.agentDock.noCompositor.title": "W oknie OpenBot",
+  "settings.agentDock.noCompositor.description":
+    "Twój pulpit nie może pokazywać przezroczystych okien, więc dok jest w oknie OpenBot. Aby pokazać go nad innymi aplikacjami, włącz efekty pulpitu (kompozytor) w ustawieniach systemu i uruchom ponownie OpenBot.",
   "settings.agentDock.display.title": "Ekran",
   "settings.agentDock.display.description":
     "Jeśli ten ekran nie jest podłączony, dok przechodzi na ekran okna OpenBot.",
@@ -460,7 +488,6 @@ export const messages = {
   "settings.profile.share.copyFailed": "Nie udało się skopiować obrazu.",
   "settings.profile.share.createFailed": "Nie udało się utworzyć obrazu.",
   "settings.profile.share.fileName": "openbot-activity.png",
-  // The text in the image to share.
   "settings.profile.share.caption": "Moje ostatnie pół roku z OpenBot",
   "settings.profile.activity.title": "Aktywność na tym komputerze",
   "settings.profile.activity.activeDays": {
@@ -472,7 +499,6 @@ export const messages = {
   "settings.profile.activity.empty": "Brak aktywności",
   "settings.profile.activity.loading": "Wczytywanie aktywności…",
   "settings.profile.activity.loadFailed": "Nie udało się wczytać aktywności.",
-  // {tokens} is a short number, such as 1.2M.
   "settings.profile.activity.heatmapLabel": {
     one: "Tokeny: {tokens}, {count} aktywny dzień w ostatnim roku",
     few: "Tokeny: {tokens}, {count} aktywne dni w ostatnim roku",
@@ -606,6 +632,7 @@ export const messages = {
   "settings.hostedServers.state.planEnded": "Plan zakończony",
   "settings.hostedServers.state.creating": "Tworzenie",
   "settings.hostedServers.state.starting": "Uruchamianie",
+  "settings.hostedServers.state.restoring": "Przywracanie danych",
   "settings.hostedServers.state.running": "Działa",
   "settings.hostedServers.state.stopping": "Zatrzymywanie",
   "settings.hostedServers.state.stopped": "Zatrzymany",
@@ -616,6 +643,8 @@ export const messages = {
   "settings.hostedServers.paymentDescription": "Konfiguracja rozpocznie się, gdy Stripe potwierdzi płatność.",
   "settings.hostedServers.planEndedDescription":
     "Plan się zakończył, więc serwer się zatrzymał. Jego dane zostają. Odnów plan, aby go uruchomić.",
+  "settings.hostedServers.planEndedKeptUntil":
+    "Plan się zakończył, więc serwer się zatrzymał. Jego dane zostają do {date}. Odnów plan przed tym dniem, aby go uruchomić.",
   "settings.hostedServers.pay": "Otwórz stronę płatności",
   "settings.hostedServers.payLabel": "Otwórz stronę płatności dla {name}",
   "settings.hostedServers.renew": "Odnów plan",
@@ -665,7 +694,6 @@ export const messages = {
   "settings.hostedServers.plan.standard.summary": "Dla małego zespołu z codziennymi rutynami.",
   "settings.hostedServers.plan.pro.name": "Pro",
   "settings.hostedServers.plan.pro.summary": "Dla wielu agentów i intensywnej pracy w przeglądarce.",
-  // The Voice tab: dictation models and the dictation language.
   "settings.voice.dictation.section": "Dyktowanie",
   "settings.voice.model.parakeet.description": "Szybki. Sam rozpoznaje język mowy, w 25 językach europejskich.",
   "settings.voice.model.parakeetUnified.description":
@@ -694,6 +722,10 @@ export const messages = {
   "settings.voice.language.parakeetUnifiedEnglishOnly":
     "Parakeet Unified rozpoznaje tylko angielski. Aby ustawić język, użyj Whisper, Cohere lub ElevenLabs.",
   "settings.voice.language.automatic": "Automatycznie",
+  "settings.voice.pause.title": "Pauza przed wysłaniem",
+  "settings.voice.pause.description":
+    "W rozmowie głosowej OpenBot wysyła Twoje słowa, gdy przestaniesz mówić na tak długo. Wybierz dłuższą pauzę, jeśli mówisz wolno lub zatrzymujesz się, by pomyśleć. Głos na żywo Codex sam rozpoznaje koniec.",
+  "settings.voice.pause.seconds": "{seconds} s",
   "settings.voice.loadFailed": "Nie udało się odczytać modeli głosu.",
   "settings.voice.saveFailed": "Nie udało się zapisać ustawienia głosu. Spróbuj ponownie.",
   "settings.voice.downloadFailed": "Nie udało się rozpocząć pobierania. Spróbuj ponownie.",
@@ -729,7 +761,44 @@ export const messages = {
   "settings.voice.speech.sample": "Cześć. Tak będą brzmieć Twoje odpowiedzi.",
   "settings.voice.speech.listenFailed": "Nie udało się odtworzyć próbki.",
   "settings.voice.live.section": "Głos na żywo",
+  "settings.voice.talk.section": "Rozmowa głosowa",
+  "settings.voice.talkKey.title": "Klawisz do mówienia",
+  "settings.voice.talkKey.description": "Przytrzymaj te klawisze, aby mówić w rozmowie głosowej.",
+  "settings.voice.talkKey.change": "Zmień klawisz do mówienia",
+  "settings.voice.talkKey.recording": "Naciśnij klawisze",
+  "settings.voice.talkKey.refused": "Dodaj jeszcze jeden klawisz",
+  "settings.voice.talkKey.reset": "Przywróć",
+  "settings.tab.keyboard.title": "Klawiatura",
+  "settings.tab.keyboard.description": "Zmień skróty klawiszowe na tym urządzeniu.",
+  "settings.shortcuts.section": "Skróty",
+  "settings.shortcuts.fixed.section": "Stałe skróty",
+  "settings.shortcuts.command.newThread": "Nowy wątek",
+  "settings.shortcuts.command.previousThread": "Poprzedni wątek",
+  "settings.shortcuts.command.nextThread": "Następny wątek",
+  "settings.shortcuts.command.newAgent": "Nowy agent",
+  "settings.shortcuts.command.globalSearch": "Szukaj wszędzie",
+  "settings.shortcuts.command.searchChat": "Szukaj w czacie",
+  "settings.shortcuts.command.focusComposer": "Przejdź do pola wiadomości",
+  "settings.shortcuts.command.back": "Wstecz",
+  "settings.shortcuts.command.forward": "Dalej",
+  "settings.shortcuts.command.toggleSidebar": "Pokaż lub ukryj pasek boczny",
+  "settings.shortcuts.command.showShortcuts": "Pokaż skróty klawiszowe",
+  "settings.shortcuts.command.openSettings": "Otwórz ustawienia",
+  "settings.shortcuts.command.stopAllAgents": "Zatrzymaj wszystkich agentów",
+  "settings.shortcuts.command.switchServer": "Przełącz serwer",
+  "settings.shortcuts.command.zoom": "Powiększenie",
+  "settings.shortcuts.refused.invalid": "Dodaj klawisz modyfikujący",
+  "settings.shortcuts.refused.reserved": "System używa tego skrótu",
+  "settings.shortcuts.refused.taken": "Używa go {command}",
+  "settings.shortcuts.recording": "Naciśnij klawisze",
+  "settings.shortcuts.change": "Zmień skrót dla {command}",
+  "settings.shortcuts.reset": "Przywróć",
+  "settings.shortcuts.resetAll": "Przywróć wszystkie",
   "settings.voice.live.signIn": "Zaloguj się do Codex kontem ChatGPT, aby używać głosu na żywo.",
+  "settings.voice.live.account": "Konto",
+  "settings.voice.live.accountAutomatic": "Automatycznie",
+  "settings.voice.live.accountDescription":
+    "Konto ChatGPT, którego używa głos na żywo. Wybierz konto, którego plan obejmuje głos.",
   "settings.transfer.title": "Przenieś ten serwer na inny komputer",
   "settings.transfer.lede": "Twoi agenci oraz ich umiejętności, rutyny, wspomnienia i pliki trafiają do jednego pliku.",
   "settings.transfer.flow.label": "Jak działa przeniesienie",
@@ -787,6 +856,13 @@ export const messages = {
   "settings.transfer.import.lede": "Wybierz plik wyeksportowany z innego serwera. Jego nazwa kończy się na .zip.",
   "settings.transfer.import.choose": "Wybierz plik…",
   "settings.transfer.import.reading": "Odczytywanie pliku…",
+  "settings.transfer.upload.label": "Wysyłanie na serwer",
+  "settings.transfer.upload.sending": "Wysyłanie pliku…",
+  "settings.transfer.upload.sent": "Wysłano {sent} z {total}",
+  "settings.transfer.upload.serverReading": "Serwer odczytuje plik…",
+  "settings.transfer.upload.etaSoon": "Mniej niż minuta do końca",
+  "settings.transfer.upload.etaMinutes": "Jeszcze około {minutes} min",
+  "settings.transfer.upload.etaHours": "Jeszcze około {hours} godz. {minutes} min",
   "settings.transfer.import.openFailed": "Nie udało się otworzyć pliku",
   "settings.transfer.import.contains": "Ten plik zawiera",
   "settings.transfer.import.source": "OpenBot {version} · eksport: {date}",
@@ -838,13 +914,17 @@ export const messages = {
   "settings.transfer.copy.noAgents": "Ten serwer nie ma agentów.",
   "settings.transfer.copy.new": "Nowy",
   "settings.transfer.copy.notCopied":
-    "Ich kanały i folder współdzielony też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
+    "Ich kanały, przepływy rutyn, przepływy pracy i folder współdzielony też są kopiowane. Klucze API, logowania, konektory i historia czatów nie są kopiowane. Skonfiguruj je ponownie na drugim serwerze.",
   "settings.transfer.copy.submit": {
     one: "Kopiuj {count} agenta",
     few: "Kopiuj {count} agentów",
     many: "Kopiuj {count} agentów",
     other: "Kopiuj {count} agenta",
   },
+  "settings.transfer.copy.duplicatesTitle": "Skopiować zduplikowanych agentów?",
+  "settings.transfer.copy.duplicatesDescription":
+    "{server} ma już agentów o tych nazwach: {names}. Kopiowanie doda drugiego agenta dla każdego z nich. Każda kopia to osobny agent z własnymi czatami, plikami i wspomnieniami.",
+  "settings.transfer.copy.duplicatesConfirm": "Kopiuj duplikaty",
   "settings.transfer.copy.copying": "Kopiowanie…",
   "settings.transfer.copy.done": {
     one: "Skopiowano {count} agenta na {server}.",
