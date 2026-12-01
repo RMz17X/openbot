@@ -1,3 +1,4 @@
+import type { TeamClientKind } from "@openbot/contracts/team-protocol/client-kind-v1";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import type { WorkflowSpotInput } from "@openbot/contracts/team-protocol/workflow-presence-v1";
 import type {
@@ -47,6 +48,7 @@ export interface WebTeamPeerOptions {
   waitForHost?: boolean;
   hostProtocols?: RemoteHostProtocols;
   clientProtocol?: { minimum: number; maximum: number };
+  clientKind?: TeamClientKind;
 }
 
 /** Creates a peer of the contract. The direct mode passes the HTTP peer, the cloud the remote one. */
