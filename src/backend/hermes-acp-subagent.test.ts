@@ -105,6 +105,7 @@ describe("the Hermes ACP provider and the conversation subagent read path", () =
       "test",
       () => null,
       () => false,
+      "The work is done and the report is ready.",
     );
     expect(failed).not.toBe(detail);
     // A failure the protocol does not name keeps the detail it came with.
@@ -121,6 +122,7 @@ describe("the Hermes ACP provider and the conversation subagent read path", () =
         "test",
         () => null,
         () => false,
+        "The work is done and the report is ready.",
       ),
     ).toBe(detail);
   });
