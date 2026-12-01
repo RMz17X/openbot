@@ -1,6 +1,11 @@
 # Deploy Plan — Daemon Fork ke agent-server (2026-12-01)
 
-Status: **RENCANA, belum dieksekusi.** Eksekusi menunggu lampu hijau Operator.
+Status: **TEREKSEKUSI 2026-12-01 ~19:55 WIB — BERHASIL.** Verifikasi pasca-deploy: `openbot.service`
+active, WebUI 28421 = 200, `/health/live` = 200, proses utama 547 MB RSS (cgroup 2.6 GB di bawah
+beban agent aktif — unit max 8G, swap 8K). Tidak ada error baru; error `hermes: No module named
+'acp'` sudah ada 8× sebelum swap (env Python server, bukan regresi). Backup rollback:
+`/opt/openbot-daemon.bak-20261201` + `/opt/openbot-daemon.old`. Beres-beres clone build dan
+`.old` setelah soak 24 jam.
 Target: mengganti daemon produksi agent-server (binary 13 Nov) dengan hasil merge
 `sync/upstream-0.81.1` = `d5fe47f10` + fix test `35e469c7f` (ahead 90, behind 0).
 
