@@ -10,7 +10,7 @@ desktop-vs-fork comparison; this section holds only what changes agent behavior.
 
 Branch and remote model:
 
-- Work lives on `sync/upstream-<version>` branches (current: `sync/upstream-0.81.1`).
+- Work lives on `sync/upstream-<version>` branches; `git branch --show-current` gives the live one.
 - `origin` = upstream `nightly-labs/openbot`. `fork` = `github.com/RMz17X/openbot` (backup).
 - Sync is a periodic merge of `origin/main` into the sync branch. Never push to `origin`; pushes
   to `fork` are the Operator's decision.
@@ -22,7 +22,7 @@ Fork-local subsystems — preserve them through every merge, and re-check their 
 merge renames or deletes a file they touch:
 
 - Headless daemon: `OPENBOT_SERVER=1` (`src/main/server-mode.ts`, `src/main/start.ts`), embedded
-  static WebUI serving on port 28421, host systemd resource limits.
+  static WebUI serving, host systemd resource limits.
 - WebUI: `apps/webui` static Vite bundle, the fork's only UI surface.
 - Auth: local owner account with a scrypt password in `openbot-team-server-v2.json`; proxy-aware
   per-IP rate limiting (`X-Real-IP` / `X-Forwarded-For`) in `src/main/team-server.ts`.
@@ -30,7 +30,7 @@ merge renames or deletes a file they touch:
   multi-node pool, failover and a hard circuit breaker; Privault vault adapter and cookie tools;
   the Security and Captcha Solvers entries in browser settings.
 - Providers: AxonRouter direct endpoint; agent and skill marketplace routes to the official API.
-- Hermes bridge: FastMCP service `openbot-mcp` on port 28430, 15 browser-control tools.
+- Hermes bridge: FastMCP service `openbot-mcp`, 15 browser-control tools.
 - Performance invariants: compositor-only renderer motion (150–200 ms window), optimized database
   write synchronization, pruned telemetry queue. Keep these properties when editing adjacent code.
 
