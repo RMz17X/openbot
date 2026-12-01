@@ -1,5 +1,42 @@
 # Repository guidance
 
+## Fork purpose and logic
+
+This repository is the HIJILABS fork of `nightly-labs/openbot` (remote `origin`). The fork turns
+OpenBot into a headless server daemon for Linux (`agent-server`), replaces the desktop Electron
+renderer with a static WebUI bundle, and plugs the OpenBot browser engine into the Hermes agent.
+Read `README.md` ("HIJILABS Fork Architecture") for the full architecture and the metric
+desktop-vs-fork comparison; this section holds only what changes agent behavior.
+
+Branch and remote model:
+
+- Work lives on `sync/upstream-<version>` branches (current: `sync/upstream-0.81.1`).
+- `origin` = upstream `nightly-labs/openbot`. `fork` = `github.com/RMz17X/openbot` (backup).
+- Sync is a periodic merge of `origin/main` into the sync branch. Never push to `origin`; pushes
+  to `fork` are the Operator's decision.
+- Expect the same merge conflicts every cycle: `.github/workflows/ci.yml` (the fork trims the
+  hosted-runner CI) and `src/main/application-services.ts` (fork service wiring). Keep the fork
+  side unless the upstream change fixes a bug the fork needs.
+
+Fork-local subsystems — preserve them through every merge, and re-check their callers when a
+merge renames or deletes a file they touch:
+
+- Headless daemon: `OPENBOT_SERVER=1` (`src/main/server-mode.ts`, `src/main/start.ts`), embedded
+  static WebUI serving on port 28421, host systemd resource limits.
+- WebUI: `apps/webui` static Vite bundle, the fork's only UI surface.
+- Auth: local owner account with a scrypt password in `openbot-team-server-v2.json`; proxy-aware
+  per-IP rate limiting (`X-Real-IP` / `X-Forwarded-For`) in `src/main/team-server.ts`.
+- Stealth browser: Windows 11 Chrome 133 fingerprint engine; boterdrop CAPTCHA solver with a
+  multi-node pool, failover and a hard circuit breaker; Privault vault adapter and cookie tools;
+  the Security and Captcha Solvers entries in browser settings.
+- Providers: AxonRouter direct endpoint; agent and skill marketplace routes to the official API.
+- Hermes bridge: FastMCP service `openbot-mcp` on port 28430, 15 browser-control tools.
+- Performance invariants: compositor-only renderer motion (150–200 ms window), optimized database
+  write synchronization, pruned telemetry queue. Keep these properties when editing adjacent code.
+
+Rule for new work: a change serves the headless-server use case or the Hermes integration, or it
+belongs upstream. Do not carry desktop-only features the fork has removed.
+
 ## Communication
 
 Use ASD-STE100 Simplified Technical English for all text you write: questions, updates,
