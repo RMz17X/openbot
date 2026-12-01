@@ -78,6 +78,14 @@ Fork ini dikembangkan khusus oleh **HIJILABS** untuk menjalankan OpenBot sebagai
 - Konfigurasi OpenCode (`opencode.json`) dan SQLite OpenBot (`openbot.db`) diarahkan 100% ke gateway produksi `https://axon.hijitoko.com/v1`.
 - Seluruh endpoint legacy `cloudjkt02.com` dan model deprecated `step-5` dihapus total dari database dan katalog model.
 
+#### 7. Boterdrop CAPTCHA Solver (Multi-Node Pool) & Privault Vault
+- **Tiga jenis challenge diselesaikan otomatis** (`src/backend/boterdrop-client.ts`): Cloudflare clearance (`cf_clearance` + cookies + user-agent), Cloudflare Turnstile (token disuntikkan ke form halaman), dan AWS WAF token.
+- **Pool multi-node lintas fleet** (`DEFAULT_BOTERDROP_NODES`, port 20011): dua node di `agent-server`, plus `raspi`, `hijilaptop`, dan `agent-x`.
+- **Pemilihan node cerdas**: probe paralel `/openapi.json` (timeout 1.5s), cache latensi 60 detik, node sehat dengan latensi terendah menang; override via env (`BOTERDROP_NODES`, `BOTERDROP_URLS`, `BOTERDROP_GATEWAY_URL`, `BOTERDROP_URL`, `BOTERDROP_HOST`) atau parameter per-panggilan (daftar dipisah koma).
+- **Hard circuit breaker** (`browser-host-tab.ts`): melacak percobaan interaksi challenge beruntun per dokumen untuk mencegah loop tak berujung.
+- **Dua tool browser** (`browser-tools.ts`): menyelesaikan challenge aktif pada tab (injeksi otomatis + refresh), dan memeriksa kesehatan/latensi/status online seluruh node pool.
+- **Privault vault adapter** (`src/backend/privault-password-vault.ts`, kelas `PrivaultPasswordVault`): integrasi brankas kata sandi Privault (notes, password, TOTP) sebagai penyedia kredensial browser.
+
 ---
 
 ## What works
